@@ -172,3 +172,39 @@ out = (sum + wsum/2) / wsum;
 
 - [ ] **Step 1:** `docs/install.md`: backup (read command from findings), first flash over UART, Wi-Fi setup and safe mode, pin roles, startup command, OTA updates, restore of the stock firmware, and a table "TV size / strip / `SM16703P_Init` / `HdmiSync_Layout`" with the 65" row filled (0/7/14/7/0, 28) and 43"/75" rows marked "measure strip, then fill in".
 - [ ] **Step 2:** Commit in AmbiHack: `git add docs && git commit -m "docs: install guide and phase 0 results"`
+
+---
+
+## Revision 2026-12-13: ESP32-C3 instead of the CBU
+
+The BK7231N no longer boots (spec, "Revision"). Tasks 3, 5 and 6 above are replaced by C1–C4. Tasks 1, 2 (OpenBeken build, BK driver) stay in the repo as reference; Task 4 (mapping library) is reused unchanged.
+
+Global constraints for C1–C4 (replace the BK-specific ones above):
+- Target: ESP32-C3 board (owner's), PlatformIO `espressif32` + Arduino, project `fw/c3/`, mapping library compiled in from `fw/src/`.
+- C3 pins (builder's call, changeable in one place): SCLK GPIO6, MOSI GPIO7, CS GPIO10 (SPI2 IOMUX), LED data GPIO5, LED enable GPIO4 (low = on). Avoid strapping pins 2, 8, 9.
+- SPI: slave, mode 1 (stock BK: "mode:1"), DMA, one transaction per CS low period, 1024-byte buffer; frames of `HS_FRAME_BYTES` used, others counted and dropped.
+- LED out: RMT, inverted (idle high, pulses low), GRB, at most `HS_MAX_SEGMENTS` segments; default timing T0H 300 / T0L 950 / T1H 900 / T1L 350 ns, settable.
+- Never connect the C3's USB and the box's power in a way that powers one side while the other is off.
+
+### Task C1: C3 firmware — receive, map, output, settings, web
+**Files:** Create `fw/c3/platformio.ini`, `fw/c3/src/main.cpp`, `fw/c3/src/map.c` (includes `../../src/hdmisync_map.c`).
+- [ ] Receive task: `spi_slave_initialize` (SPI2_HOST, DMA auto), two queued transactions, length = `trans_len / 8`; counters ok / dropped / last dropped length / fps; latest good frame + timestamp under a spinlock.
+- [ ] Output: `hs_map` → `hs_smooth` → brightness → GRB → RMT (inverted levels, idle high); black once after timeout; enable pin low while running.
+- [ ] Settings in `Preferences`: layout (5 counts + ccw), insets (4 sides start/end), smooth k, brightness, timeout ms, on/off, 4 timing values, Wi-Fi SSID/password. Invalid layout (`hs_layout_valid` != 0) rejected with the reason, old one kept.
+- [ ] Web (`WebServer`): `/` status (counters, fps, frame age, IP), settings form, 16 x 16 colour table of the latest frame, firmware upload (`Update`). Wi-Fi: STA with stored credentials, else AP `AmbiHack-XXXX` (open, http://192.168.4.1).
+- [ ] USB serial: same status line every 5 s and `dump` command (16 lines RRGGBB) for Phase 0 without Wi-Fi.
+- [ ] Build: `pio run -d fw/c3`. Expected: success. Host tests `sh fw/test.sh` still pass.
+- [ ] Commit.
+
+### Task C2: Phase 0 with the C3 (owner + Claude)
+- [ ] Flash the C3 over USB on the desk (`pio run -d fw/c3 -t upload`). Web page and AP come up.
+- [ ] Remove the CBU. With the box OFF and the C3 unplugged: wire SCLK, MOSI, CS, GND from the CBU pads to the C3 (pads identified from the CBU pinout plus continuity to ESP32 GPIO4/27/5).
+- [ ] Power: C3 from the box's 3.3 V pad (box powered) — USB only for reading the serial log, and then never with the box off.
+- [ ] Read frames: count, length, fps; dump with test pictures (red, green, blue, left half white, top half white). Record in `docs/findings.md`; set `HS_FORMAT_DEFAULT` accordingly (library test updated first if the format changes).
+
+### Task C3: Strip output on the box
+- [ ] Wire LED data (P0 pad) and enable (P8 pad), and 3.3 V / GND. Default layout 0/7/14/7/0; check colours, direction, timeout, on/off; tune timing if the strip flickers.
+- [ ] Commit any fixes.
+
+### Task C4: Install guide
+- [ ] `docs/install.md`: safety rule, CBU removal, C3 wiring table, first flash, Wi-Fi setup, settings per TV (65" row 0/7/14/7/0; 43"/75" after measuring), updates, how to restore stock (new CBU + `dumps/` image). Commit.

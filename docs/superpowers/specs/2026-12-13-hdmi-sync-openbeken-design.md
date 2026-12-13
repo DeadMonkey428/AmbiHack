@@ -82,6 +82,24 @@ Unknown: cell order (row- or column-major), colour order, whether the ESP32 expe
 
 Status: approved by the owner on 2026-12-13.
 
+## Revision 2026-12-13 (afternoon): an ESP32-C3 replaces the CBU
+The BK7231N stopped booting after a likely latch-up (UART adapter powered from the PC while the box was power-cycled; details in
+[docs/findings.md](../../findings.md)). The ESP32, HDMI chip and auth chip still work. Owner decision: replace the CBU with an ESP32-C3
+board instead of a new CBU. This supersedes the OpenBeken parts above; goals, non-goals, anti-goals and Phase 0 stay.
+- Hardware: the CBU is removed; a C3 board sits next to its footprint, wired to the CBU pads: 3.3 V, GND, SCLK, MOSI, CS (from the ESP32),
+  LED data (old P0, into the inverting NOR gate) and LED enable (old P8, driven low = on, as in the WS2811BB setup).
+- Firmware: own PlatformIO / Arduino-ESP32 project in `fw/c3/`. SPI slave with DMA, one frame per CS low period; the tested mapping
+  library `fw/src/hdmisync_map.c` unchanged; WS2811 out over RMT with inverted polarity (idle high, pulses low), GRB, timing settable.
+- Settings (layout, insets, direction, smoothing, brightness, timeout, on/off, bit timing) on a small web page, stored in flash.
+- Wi-Fi: own AP with a setup page when no network is stored or reachable; updates by firmware upload on the web page. Flashing the
+  first time over the C3's USB, before it goes into the box.
+- Phase 0 runs on the C3 too (frame count, length, 16 x 16 dump over USB serial and the web page); the C3 only needs SCLK, MOSI, CS and GND for it.
+- Safety rule: a USB-powered C3 (or any adapter) must not stay connected to the box while the box is switched off or on.
+- Approaches: a new CBU with the OpenBeken build (drop-in, but UART flashing again and a wait for parts), WLED with a usermod
+  (ready UI and Home Assistant, but the inverted output and SPI slave fight its LED stack) — owner chose the C3 with own firmware.
+
+Status: revision approved by the owner on 2026-12-13.
+
 ## Left to the builder
 - Code structure inside OpenBeken, command names, how the driver plugs into the build (driver list / `#define`).
 - Whether to work on a fork of OpenBK7231T_App with PR #2312 and the OpenBK7231N ITCM patch applied, or to apply the patches locally.
