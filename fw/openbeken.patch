@@ -1,0 +1,53 @@
+diff --git a/src/driver/drv_local.h b/src/driver/drv_local.h
+index 7ae4ade..301b508 100644
+--- a/src/driver/drv_local.h
++++ b/src/driver/drv_local.h
+@@ -78,6 +78,9 @@ void SM16703P_Init();
+ void SM16703P_Shutdown();
+ void WS2811BB_Init();
+ void WS2811BB_Shutdown();
++void HdmiSync_Init();
++void HdmiSync_Shutdown();
++void HdmiSync_OnEverySecond();
+ // set RGBCW values - Cold and Warm White are optional and might be ignored if hardware does not support them, or if
+ // channel order does not include them.
+ // default is RGB, so C and W are ignored by default - needs to be enabled with something like 'SM16703P_Init 20 RGBCW'
+diff --git a/src/driver/drv_main.c b/src/driver/drv_main.c
+index 4514944..51ba2b8 100644
+--- a/src/driver/drv_main.c
++++ b/src/driver/drv_main.c
+@@ -828,6 +828,22 @@ static driver_t g_drivers[] = {
+ 	false,                                   // loaded
+ 	},
+ #endif
++#if ENABLE_DRIVER_HDMISYNC
++	//drvdetail:{"name":"HdmiSync",
++	//drvdetail:"title":"HDMI sync box: ESP32 frames to LED strip",
++	//drvdetail:"descr":"Receives the 16x16 picture frames the sync box ESP32 sends over SPI (BK7231N slave) and maps them to the LED strip via the shared LED layer.",
++	//drvdetail:"requires":""}
++	{ "HdmiSync",                            // Driver Name
++	HdmiSync_Init,                           // Init
++	HdmiSync_OnEverySecond,                  // onEverySecond
++	NULL,                                    // appendInformationToHTTPIndexPage
++	NULL,                                    // runQuickTick
++	HdmiSync_Shutdown,                       // stopFunction
++	NULL,                                    // onChannelChanged
++	NULL,                                    // onHassDiscovery
++	false,                                   // loaded
++	},
++#endif
+ #if ENABLE_DRIVER_SM15155E
+ 	//drvdetail:{"name":"SM15155E",
+ 	//drvdetail:"title":"TODO",
+diff --git a/src/obk_config.h b/src/obk_config.h
+index 5e52ae5..64f428d 100644
+--- a/src/obk_config.h
++++ b/src/obk_config.h
+@@ -336,6 +336,7 @@
+ #endif
+ #if PLATFORM_BK7231N && !PLATFORM_BEKEN_NEW
+ #define ENABLE_DRIVER_WS2811BB					1
++#define ENABLE_DRIVER_HDMISYNC					1
+ #endif
+ // parse things like $CH1 or $hour etc
+ #define ENABLE_EXPAND_CONSTANT					1
