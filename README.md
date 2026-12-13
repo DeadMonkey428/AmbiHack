@@ -1,4 +1,7 @@
-# AmbiHack
+# AmbiHack (WIP)
+
+> 🚧 **Work in progress, not ready for use.** HDMI frames arrive at the ESP32 and their format is confirmed.
+> Driving the strip has not yet been confirmed on real hardware. Things will change.
 
 Local, cloud-free firmware for the **Eurodomest / LSC "Smart HDMI Sync Box"** (Action 6204000100, 65" RGBIC set,
 board A4E32MGS02KR). The stock box only works through the Tuya app, and its LED layout is fixed for 65" TVs.
@@ -7,9 +10,6 @@ AmbiHack replaces the box's Tuya Wi-Fi module with an ESP32 so that:
 - the strip works without Tuya, an account or the cloud: everything runs on the local network;
 - the LED layout can be set for any TV size (43", 75", ...) on a web page;
 - only HDMI sync mode is supported. Music mode and scenes are left out.
-
-> **Status: work in progress.** HDMI frames arrive at the ESP32 and their format is confirmed (Phase 0).
-> Driving the strip has not yet been confirmed on real hardware.
 
 ## How the box works
 
@@ -100,7 +100,7 @@ in any browser. Use it to check that colours land in the right place.
 | `fw/c3/` | ESP32 firmware (PlatformIO; environments `c3` and `s3`) |
 | `fw/src/hdmisync_map.*` | frame-to-LED mapping library, shared and host-tested |
 | `fw/tests/` | host tests for the mapping |
-| `fw/src/drv_hdmisync.c`, `fw/openbeken.patch`, `fw/build.sh` | earlier approach: an OpenBeken driver for the original BK7231N, abandoned when the module died |
+| `fw/src/drv_hdmisync.c`, `fw/openbeken.patch`, `fw/build.sh` | earlier approach: an OpenBeken driver for the original BK7231N, superseded by the ESP32 replacement |
 | `docs/findings.md` | hardware and firmware reverse-engineering notes |
 | `docs/superpowers/` | design and plan documents |
 | `tools/` | test picture, BK disassembler helper, USB-UART bridge for flashing, loopback test |
