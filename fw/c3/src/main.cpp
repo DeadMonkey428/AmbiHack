@@ -32,7 +32,7 @@ struct Settings {
 	uint16_t t0h, t0l, t1h, t1l;  // WS2811 bit timing in ns
 };
 static const Settings DEFAULTS = {
-	{{0, 7, 14, 7, 0}, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},  // stock 65" layout: 0/7/14/7/0
+	{{0, 7, 14, 7, 0}, 0, {0, 0, 0, 0}, {0, 0, 0, 0}, 1},  // stock 65" layout: 0/7/14/7/0; depth 1 skips the junk edge column
 	3, 255, 1, 2000,
 	308, 923, 923, 308,  // stock BK timing: UART2 6.5 Mbaud, 6N1, bit1=0x20 bit0=0x3E (docs/findings.md)
 };
@@ -227,7 +227,8 @@ static void pageRoot() {
 	h += num("l_start", l.inset_start[HS_SIDE_L], 0, 99) + num("l_end", l.inset_end[HS_SIDE_L], 0, 99) + "<br>" +
 		num("t_start", l.inset_start[HS_SIDE_T], 0, 99) + num("t_end", l.inset_end[HS_SIDE_T], 0, 99) + "<br>" +
 		num("r_start", l.inset_start[HS_SIDE_R], 0, 99) + num("r_end", l.inset_end[HS_SIDE_R], 0, 99) + "<br>" +
-		num("b_corner", l.inset_start[HS_SIDE_B], 0, 99) + num("b_gap", l.inset_end[HS_SIDE_B], 0, 99);
+		num("b_corner", l.inset_start[HS_SIDE_B], 0, 99) + num("b_gap", l.inset_end[HS_SIDE_B], 0, 99) + "<br>" +
+		num("depth", l.depth, 0, 7) + " cells in from the screen edge";
 	h += F("</fieldset><fieldset><legend>Output</legend>");
 	h += String("<label><input type=checkbox name=on value=1") + (cfg.on ? " checked" : "") + "> on</label>";
 	h += num("bright", cfg.bright, 0, 255) + num("smooth", cfg.smooth, 1, 20) + num("timeout_ms", cfg.timeout_ms, 100, 60000);
@@ -252,6 +253,7 @@ static void pageSet() {
 	l.inset_start[HS_SIDE_T] = arg("t_start", 0, 99, 0); l.inset_end[HS_SIDE_T] = arg("t_end", 0, 99, 0);
 	l.inset_start[HS_SIDE_R] = arg("r_start", 0, 99, 0); l.inset_end[HS_SIDE_R] = arg("r_end", 0, 99, 0);
 	l.inset_start[HS_SIDE_B] = arg("b_corner", 0, 99, 0); l.inset_end[HS_SIDE_B] = arg("b_gap", 0, 99, 0);
+	l.depth = arg("depth", 0, 7, cfg.layout.depth);
 	n.on = web.hasArg("on");
 	n.bright = arg("bright", 0, 255, cfg.bright);
 	n.smooth = arg("smooth", 1, 20, cfg.smooth);

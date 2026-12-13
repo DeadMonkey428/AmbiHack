@@ -18,6 +18,7 @@ typedef struct {
 	uint8_t ccw;                    // 1 = strip runs the other way round: output reversed
 	uint8_t inset_start[HS_SIDES];  // % cut at the start corner of L/T/R; for B: % cut at both corners
 	uint8_t inset_end[HS_SIDES];    // % cut at the end corner of L/T/R; for B: centre gap width in %
+	uint8_t depth;                  // cells in from the screen edge to sample (0..7); the box's ESP32 sends junk in column 15
 } hs_layout_t;
 
 typedef struct {
@@ -27,7 +28,7 @@ typedef struct {
 
 extern const hs_format_t HS_FORMAT_DEFAULT;
 
-// 0 ok, -1 more than HS_MAX_SEGMENTS, -2 an inset leaves less than one cell on a used side
+// 0 ok, -1 more than HS_MAX_SEGMENTS, -2 an inset leaves less than one cell on a used side, -3 depth past the centre
 int hs_layout_valid(const hs_layout_t *l);
 // segments written to rgb_out (3 bytes each, RGB), or -1 if frame_len != HS_FRAME_BYTES or the layout is invalid
 int hs_map(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame, int frame_len, uint8_t *rgb_out);

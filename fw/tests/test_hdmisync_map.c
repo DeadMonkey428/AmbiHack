@@ -119,6 +119,21 @@ static void test_smooth(void) {
 	assert(s == 100);
 }
 
+// depth = cells in from the screen edge: the box's ESP32 sends junk in column 15 and a dim column 0
+static void test_depth(void) {
+	fill(0, 0, 0);
+	for (int r = 0; r < HS_GRID; r++) { cell(r, 15, 255, 255, 255); cell(r, 14, 0, 0, 255); cell(r, 1, 255, 0, 0); }
+	for (int c = 0; c < HS_GRID; c++) cell(1, c, 0, 255, 0);
+	hs_layout_t l = layout(0, 7, 14, 7, 0);
+	l.depth = 1;
+	assert(hs_map(&l, &F, frame, HS_FRAME_BYTES, out) == 28);
+	for (int i = 0; i < 7; i++) assert(dominant(i) == 0);    // left: column 1
+	for (int i = 7; i < 21; i++) assert(dominant(i) == 1);   // top: row 1
+	for (int i = 21; i < 28; i++) assert(dominant(i) == 2);  // right: column 14, not the white column 15
+	l.depth = 8;
+	assert(hs_layout_valid(&l) != 0);  // past the centre
+}
+
 int main(void) {
 	test_solid_colour();
 	test_stock_layout_edges();
@@ -129,6 +144,7 @@ int main(void) {
 	test_layout_invalid();
 	test_bad_length();
 	test_smooth();
+	test_depth();
 	puts("hdmisync_map: all tests passed");
 	return 0;
 }

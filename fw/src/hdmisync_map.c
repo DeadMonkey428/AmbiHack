@@ -1,7 +1,7 @@
 #include <string.h>
 #include "hdmisync_map.h"
 
-// ponytail: provisional until Phase 0 confirms the ESP32's cell and colour order on the device
+// confirmed in Phase 0 with a quadrant test picture: row-major, row 0 = top, column 0 = left, RGB
 const hs_format_t HS_FORMAT_DEFAULT = { 0, { 0, 1, 2 } };
 
 // positions along an edge in 1/100 cell, so insets in % stay exact (16 cells = 1600)
@@ -28,6 +28,7 @@ static void part_spans(const hs_layout_t *l, part_span_t s[HS_PARTS]) {
 int hs_layout_valid(const hs_layout_t *l) {
 	part_span_t s[HS_PARTS];
 	int total = 0;
+	if (l->depth >= HS_GRID / 2) return -3;
 	part_spans(l, s);
 	for (int p = 0; p < HS_PARTS; p++) {
 		total += l->count[p];
@@ -36,15 +37,15 @@ int hs_layout_valid(const hs_layout_t *l) {
 	return total > HS_MAX_SEGMENTS ? -1 : 0;
 }
 
-static const uint8_t *edge_cell(const hs_format_t *f, const uint8_t *frame, int side, int i) {
-	int row = side == HS_SIDE_T ? 0 : side == HS_SIDE_B ? HS_GRID - 1 : i;
-	int col = side == HS_SIDE_L ? 0 : side == HS_SIDE_R ? HS_GRID - 1 : i;
+static const uint8_t *edge_cell(const hs_format_t *f, const uint8_t *frame, int side, int depth, int i) {
+	int row = side == HS_SIDE_T ? depth : side == HS_SIDE_B ? HS_GRID - 1 - depth : i;
+	int col = side == HS_SIDE_L ? depth : side == HS_SIDE_R ? HS_GRID - 1 - depth : i;
 	return frame + (f->column_major ? col * HS_GRID + row : row * HS_GRID + col) * 3;
 }
 
 // n segments over [lo, hi): each takes the overlap-weighted average of the cells it covers.
 // Positions are scaled by n so every boundary is an exact integer.
-static void sample(const hs_format_t *f, const uint8_t *frame, const part_span_t *s, int n, uint8_t *out) {
+static void sample(const hs_format_t *f, const uint8_t *frame, const part_span_t *s, int depth, int n, uint8_t *out) {
 	int len = s->hi - s->lo;
 	for (int i = 0; i < n; i++) {
 		int lo = s->lo * n + i * len, hi = lo + len;
@@ -52,7 +53,7 @@ static void sample(const hs_format_t *f, const uint8_t *frame, const part_span_t
 		for (int c = lo / (CELL * n); c < HS_GRID && c * CELL * n < hi; c++) {
 			int clo = c * CELL * n, chi = clo + CELL * n;
 			int w = (hi < chi ? hi : chi) - (lo > clo ? lo : clo);
-			const uint8_t *px = edge_cell(f, frame, s->side, c);
+			const uint8_t *px = edge_cell(f, frame, s->side, depth, c);
 			for (int ch = 0; ch < 3; ch++) sum[ch] += w * px[f->rgb_index[ch]];
 			wsum += w;
 		}
@@ -67,7 +68,7 @@ int hs_map(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame, int
 	if (frame_len != HS_FRAME_BYTES || hs_layout_valid(l) != 0) return -1;
 	part_spans(l, s);
 	for (int p = 0; p < HS_PARTS; p++) {
-		sample(f, frame, &s[p], l->count[p], rgb_out + 3 * n);
+		sample(f, frame, &s[p], l->depth, l->count[p], rgb_out + 3 * n);
 		n += l->count[p];
 	}
 	if (l->ccw) {

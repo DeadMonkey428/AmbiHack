@@ -68,6 +68,14 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - After the NOR inverter this gives **T0H 308 ns / T0L 923 ns, T1H 923 ns / T1L 308 ns**. The idle UART line is high, so the strip line idles low.
 - `uart_lumina_init(n, bpp)` caps the strip at 300 LEDs; the buffer is n × bpp × 8 bytes.
 
+## Phase 0 result (ESP32-S3 in place of the CBU, 2026-12-13)
+- Frames confirmed: 768-byte CS bursts = 16 x 16 cells, **row-major, row 0 = top, column 0 = left, bytes R G B**
+  (quadrant test picture `tools/testbild.html`). About 10 frames/s with a picture, about 1/s (all black) without HDMI signal.
+- Column 0 arrives at about 60 % brightness and column 15 is junk; rows 0 and 15 look fine. The mapping therefore samples
+  `depth` cells in from the edge (default 1).
+- Between frames the ESP32 sends 15/16-byte packets, e.g. `7E 00 00 00 00 00 00 24 01 01 00 00 C0 36 0D`
+  (starts 0x7E, ends 0x0D). Not needed for the ambilight; meaning unknown.
+- MISO left unconnected: the ESP32 keeps sending, so it needs no replies.
+
 ## Open
-- Confirm the frame hypothesis with live data (dump received frames under the new firmware).
 - Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the C3.
