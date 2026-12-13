@@ -45,6 +45,7 @@ static WORD_ALIGNED_ATTR uint8_t rxbuf[2][RX_BUF];
 static uint8_t g_frame[HS_FRAME_BYTES];
 static uint32_t g_frameMs, g_frameSeq;
 static uint32_t g_ok, g_dropped, g_lastDropLen;  // written by rxTask only; readers only print them
+static uint8_t g_lastDrop[32];                    // head of the last non-frame packet (Phase 0: what are the 15-byte packets?)
 static portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static void rxTask(void *) {
@@ -69,6 +70,7 @@ static void rxTask(void *) {
 		} else {
 			g_dropped++;
 			g_lastDropLen = len;
+			memcpy(g_lastDrop, r->rx_buffer, len < 32 ? len : 32);
 		}
 		r->length = RX_BUF * 8;
 		spi_slave_queue_trans(SPI2_HOST, r, portMAX_DELAY);
@@ -357,6 +359,9 @@ static void serialStep() {
 	if (cmd != "dump") return;
 	static uint8_t f[HS_FRAME_BYTES];
 	uint32_t ms;
+	Serial.print("last other packet:");
+	for (uint32_t i = 0; i < g_lastDropLen && i < 32; i++) Serial.printf(" %02X", g_lastDrop[i]);
+	Serial.println();
 	if (!getFrame(f, &ms)) { Serial.println("no frame received yet"); return; }
 	Serial.printf("frame, %lu ms old\n", (unsigned long)(millis() - ms));
 	for (int r = 0; r < HS_GRID; r++) {
