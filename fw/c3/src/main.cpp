@@ -157,9 +157,21 @@ static void ledBlack() {
 	g_dark = true;
 }
 
+static int32_t g_fill = -1;  // serial "fill RRGGBB": whole strip one colour (wiring test); -1 = off
+
 static void outputStep() {
 	static uint8_t frame[HS_FRAME_BYTES], seg[HS_MAX_SEGMENTS * 3], out[HS_MAX_SEGMENTS * 3];
-	static uint32_t lastSeq;
+	static uint32_t lastSeq, lastFill;
+	if (g_fill >= 0) {
+		if (millis() - lastFill < 100) return;
+		lastFill = millis();
+		for (int i = 0; i < HS_MAX_SEGMENTS; i++) {  // GRB
+			out[i * 3 + 0] = g_fill >> 8; out[i * 3 + 1] = g_fill >> 16; out[i * 3 + 2] = g_fill;
+		}
+		ledSend(out, sizeof out);
+		g_dark = false;
+		return;
+	}
 	uint32_t ms, seq = getFrame(frame, &ms);
 	bool live = seq != 0 && millis() - ms <= cfg.timeout_ms;
 	if (!cfg.on || !live) {
@@ -352,6 +364,16 @@ static void serialStep() {
 	if (!Serial.available()) return;
 	String cmd = Serial.readStringUntil('\n');
 	cmd.trim();
+	if (cmd.startsWith("en ")) {  // strip enable level (old P8)
+		digitalWrite(PIN_LED_EN, cmd.endsWith("1") ? HIGH : LOW);
+		Serial.printf("LED enable pin %s\n", cmd.endsWith("1") ? "HIGH" : "LOW");
+		return;
+	}
+	if (cmd.startsWith("fill")) {  // "fill RRGGBB" or "fill off"
+		g_fill = cmd.length() == 11 ? (int32_t)strtol(cmd.c_str() + 5, nullptr, 16) : -1;
+		Serial.printf("fill %s\n", g_fill < 0 ? "off" : cmd.c_str() + 5);
+		return;
+	}
 	if (cmd == "scan") {  // radio check: lists the networks the C3 can hear
 		int n = WiFi.scanNetworks();
 		for (int i = 0; i < n; i++) Serial.printf("%4d dBm  ch %2d  %s\n", WiFi.RSSI(i), WiFi.channel(i), WiFi.SSID(i).c_str());
