@@ -5,3 +5,4 @@ tools/usb-uart-bridge/.pio/
 __pycache__/
 .superpowers/
 .remember/
+fw/c3/.pio/
