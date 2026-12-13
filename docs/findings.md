@@ -70,4 +70,4 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 
 ## Open
 - Confirm the frame hypothesis with live data (dump received frames under the new firmware).
-- Does the case on/off switch go to P6 (pad 10)? A short press does nothing in the stock app, so the switch probably acts elsewhere (ESP32 or strip power). Check continuity before relying on it.
+- Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the C3.
