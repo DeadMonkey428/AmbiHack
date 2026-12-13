@@ -326,6 +326,7 @@ static void wifiInit() {
 		WiFi.mode(WIFI_AP);
 		WiFi.softAP(name);
 	}
+	WiFi.setTxPower(WIFI_POWER_8_5dBm);  // ponytail: C3 mini boards lose Wi-Fi at full power (weak antenna/LDO); raise if the board is good
 	MDNS.begin("ambihack");
 	web.on("/", HTTP_GET, pageRoot);
 	web.on("/set", HTTP_POST, pageSet);
@@ -345,6 +346,12 @@ static void serialStep() {
 	if (!Serial.available()) return;
 	String cmd = Serial.readStringUntil('\n');
 	cmd.trim();
+	if (cmd == "scan") {  // radio check: lists the networks the C3 can hear
+		int n = WiFi.scanNetworks();
+		for (int i = 0; i < n; i++) Serial.printf("%4d dBm  ch %2d  %s\n", WiFi.RSSI(i), WiFi.channel(i), WiFi.SSID(i).c_str());
+		Serial.printf("%d networks\n", n);
+		return;
+	}
 	if (cmd != "dump") return;
 	static uint8_t f[HS_FRAME_BYTES];
 	uint32_t ms;
