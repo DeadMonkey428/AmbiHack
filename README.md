@@ -1,0 +1,106 @@
+# AmbiHack
+
+Local, cloud-free firmware for the **Eurodomest / LSC "Smart HDMI Sync Box"** (Action 6204000100, 65" RGBIC set,
+board A4E32MGS02KR). The stock box only works through the Tuya app, and its LED layout is fixed for 65" TVs.
+AmbiHack replaces the box's Tuya Wi-Fi module with an ESP32 so that:
+
+- the strip works without Tuya, an account or the cloud: everything runs on the local network;
+- the LED layout can be set for any TV size (43", 75", ...) on a web page;
+- only HDMI sync mode is supported. Music mode and scenes are left out.
+
+> **Status: work in progress.** HDMI frames arrive at the ESP32 and their format is confirmed (Phase 0).
+> Driving the strip has not yet been confirmed on real hardware.
+
+## How the box works
+
+| Part | Role |
+|---|---|
+| GSV2002 | HDMI receiver/passthrough |
+| ESP32-D0WD (stays stock) | samples the picture and sends a 16 x 16 RGB thumbnail over SPI, about 10 frames/s |
+| Tuya CBU module (BK7231N) | Wi-Fi + cloud; turns the thumbnail into strip colours. **This is what AmbiHack replaces.** |
+| Strip | WS2811, 28 ICs of 3 LEDs (84 LEDs), GRB, driven through an inverting NOR gate |
+
+The full reverse-engineering notes are in [docs/findings.md](docs/findings.md): pin map, SPI frame format and WS2811 timing.
+
+## Hardware
+
+Remove the CBU module and solder an ESP32-S3 (or C3) board to its pads:
+
+| CBU pad | Signal | ESP32 GPIO |
+|---|---|---|
+| 1 | SPI SCLK (from box ESP32) | 6 |
+| 2 | SPI MOSI | 7 |
+| 21 | SPI CS | 10 |
+| 7 | strip data (into the NOR gate) | 5 |
+| 8 | strip enable, LOW = on | 4 |
+| GND | ground | GND |
+
+MISO (pad 20) is not needed. Pad 14 is 3.3 V from the box.
+
+**Safety:**
+- Never have one side powered while the other is off and they are wired together. The GPIOs would back-feed the
+  unpowered side. Power up the ESP32 (USB) first, then the box. Power down the box first, then unplug the ESP32.
+- Do not connect pad 14 (3.3 V) while the ESP32 is on USB.
+- The GSV2002 HDMI chip uses the lid (with its thermal pad) as its heatsink. With the case open it gets hot, so cool it
+  during tests and refit the lid afterwards.
+- Back up the original firmware before you remove the module. The backup contains the device's Tuya keys:
+  keep it private.
+
+Note: the ESP32-C3 board tested here could receive Wi-Fi but its access point was never visible
+(a faulty board). The ESP32-S3 works.
+
+## Build and flash
+
+The firmware is a [PlatformIO](https://platformio.org/) project using the pioarduino platform (Arduino-ESP32 3.x).
+
+```sh
+pio run -d fw/c3 -e s3 -t upload --upload-port COMx    # ESP32-S3
+pio run -d fw/c3 -e c3 -t upload --upload-port COMx    # ESP32-C3
+```
+
+Host tests for the LED-mapping library (needs Docker):
+
+```sh
+sh fw/test.sh
+```
+
+## Setup
+
+1. On first start, or when it cannot join a network, the ESP32 opens an access point `AmbiHack-XXXX`.
+   **This access point has no password.**
+2. Connect to it, open `http://192.168.4.1`, and enter your Wi-Fi.
+3. After the restart, open `http://ambihack.local` or the IP address your router gave the device.
+
+The web page sets:
+- **Layout:** LEDs (segments) per side, the bottom corners and gap, direction, and insets at each end of a side.
+- **Depth:** how many cells in from the screen edge to sample. The default is 1, because the box sends junk in the outermost column.
+- **Picture:** brightness, smoothing, and the timeout after which the strip turns dark without a signal.
+- **Timing:** WS2811 timing. The stock box uses 308/923 ns.
+
+The same page shows the last received frame. It also takes firmware updates (OTA).
+
+### Serial commands (115200 baud)
+
+| Command | Does |
+|---|---|
+| `dump` | prints the last frame as a 16 x 16 grid |
+| `fill RRGGBB` / `fill off` | sets the whole strip to one colour, for wiring checks |
+| `en 0` / `en 1` | sets the strip-enable pin LOW or HIGH |
+| `scan` | lists the Wi-Fi networks the board can hear |
+
+A status line is printed every 5 s.
+
+The quadrant test picture [tools/testbild.html](tools/testbild.html) (red / green / blue / white) shows full screen
+in any browser. Use it to check that colours land in the right place.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `fw/c3/` | ESP32 firmware (PlatformIO; environments `c3` and `s3`) |
+| `fw/src/hdmisync_map.*` | frame-to-LED mapping library, shared and host-tested |
+| `fw/tests/` | host tests for the mapping |
+| `fw/src/drv_hdmisync.c`, `fw/openbeken.patch`, `fw/build.sh` | earlier approach: an OpenBeken driver for the original BK7231N, abandoned when the module died |
+| `docs/findings.md` | hardware and firmware reverse-engineering notes |
+| `docs/superpowers/` | design and plan documents |
+| `tools/` | test picture, BK disassembler helper, USB-UART bridge for flashing, loopback test |
