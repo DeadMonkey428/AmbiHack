@@ -15,7 +15,7 @@ extern "C" {
 #include "../../src/hdmisync_map.h"
 }
 
-// pins (C3): SPI2 IOMUX pins for the ESP32's bus, any free pins for the strip; avoid strapping pins 2, 8, 9
+// pins (same numbers on C3 and S3): on the C3 these are the SPI2 IOMUX pins for the ESP32's bus, any free pins for the strip; avoid strapping pins 2, 8, 9
 #define PIN_SCLK 6
 #define PIN_MOSI 7
 #define PIN_CS 10
@@ -326,7 +326,9 @@ static void wifiInit() {
 		WiFi.mode(WIFI_AP);
 		WiFi.softAP(name);
 	}
+#if CONFIG_IDF_TARGET_ESP32C3
 	WiFi.setTxPower(WIFI_POWER_8_5dBm);  // ponytail: C3 mini boards lose Wi-Fi at full power (weak antenna/LDO); raise if the board is good
+#endif
 	MDNS.begin("ambihack");
 	web.on("/", HTTP_GET, pageRoot);
 	web.on("/set", HTTP_POST, pageSet);
