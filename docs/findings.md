@@ -42,5 +42,32 @@ App image: decrypted app loads at 0x10000 (Thumb code); .data is copied from 0xf
   4 bytes at 0x59e74. Probably settings the BK sends back to the ESP32 over MISO. Not confirmed.
 - To verify on the device: byte order (row/column major, RGB order), and whether the ESP32 needs MISO replies to keep sending.
 
+## Every pin the stock BK app uses (CBU pad numbers)
+Found by following all callers of the Tuya GPIO HAL (`0xaa1c0` config, `0xaa1de` write, `0xaa1d6` read;
+all go through the function table at RAM 0x406634) plus the key, LED, ADC, UART and SPI init code.
+
+| CBU pad | BK pin | Stock use | Evidence | ESP32-C3 replacement |
+|---|---|---|---|---|
+| 1 | P14 | SPI slave SCLK from ESP32 | `kr_spis_mgmt` | GPIO6 |
+| 2 | P16 | SPI slave MOSI from ESP32 | same | GPIO7 |
+| 21 | P15 | SPI slave CS; frames are cut by CS edges (spi-cs-monitor timer) | strings `spi-cs have a falling/rising edge` | GPIO10 |
+| 20 | P17 | SPI MISO: 18-byte TX buffer preset to 0xA5, probably never read (ESP32 also uses GPIO19 for the auth UART) | 0x5a190 | not connected; Phase 0 checks the ESP32 keeps sending |
+| 7 | P0 (TX2) | WS2811 data via UART2 TX DMA, through the NOR inverter | `uart_lumina_init` 0x5dd04 | GPIO5, RMT inverted |
+| 8 | P8 | strip enable, output. `uart_lumina_init` drives it **LOW** (0x5dc8c); the only HIGH is a short moment at pin setup (0x5dc50). LOW = strip on | callers of `0xaa1de` | GPIO4, held LOW |
+| 10 | P6 | Tuya key, input, active LOW (`io_level` 1), long press 3000 ms = Wi-Fi reset/pairing; short press does nothing (factory test only) | key struct at RAM 0x4009bc = `06 01 .. .. b8 0b .. .. f9 e0 05 00` | optional; the C3 already opens its setup AP when Wi-Fi fails |
+| 9 | P7 | input in factory test mode only | `prodtest in port:%d` 0x5d960 | not needed |
+| 5 | P23 (ADC) | mic/music mode (`MIC_MAIN_TASK`, saradc) | 0x5e3e0 | not needed (sync only) |
+| 15/16 | TX1/RX1 | log + flashing | | not needed |
+
+No indicator LED is driven: the `led_driver` / `tuya_create_led_handle_select` strings exist, but no code points to them.
+No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop test.
+
+### WS2811 output of the stock app
+- UART2 at **6 500 000 baud**, 6 data bits (`0x632ea0` at 0x5de5e), so one UART character = 8 slots of 153.8 ns = one WS2811 bit (1.23 µs).
+- Encoder at 0x5db20: per byte MSB first, bit 1 → `0x20`, bit 0 → `0x3E`; bytes go out in the order the lighting code stores them (GRB).
+- After the NOR inverter this gives **T0H 308 ns / T0L 923 ns, T1H 923 ns / T1L 308 ns**. The idle UART line is high, so the strip line idles low.
+- `uart_lumina_init(n, bpp)` caps the strip at 300 LEDs; the buffer is n × bpp × 8 bytes.
+
 ## Open
 - Confirm the frame hypothesis with live data (dump received frames under the new firmware).
+- Does the case on/off switch go to P6 (pad 10)? A short press does nothing in the stock app, so the switch probably acts elsewhere (ESP32 or strip power). Check continuity before relying on it.

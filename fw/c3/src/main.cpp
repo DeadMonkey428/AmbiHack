@@ -20,7 +20,7 @@ extern "C" {
 #define PIN_MOSI 7
 #define PIN_CS 10
 #define PIN_LED 5      // into the box's inverting NOR gate (old CBU P0)
-#define PIN_LED_EN 4   // old CBU P8, held low as in the working OpenBeken setup
+#define PIN_LED_EN 4   // old CBU P8: the stock app drives it LOW = strip on (docs/findings.md)
 #define SPI_MODE 1     // stock BK: "spi slave dma init: mode:1"
 #define RX_BUF 1024    // > one frame: a longer burst shows up as a wrong length instead of being cut to size
 #define RMT_HZ 20000000
@@ -34,7 +34,7 @@ struct Settings {
 static const Settings DEFAULTS = {
 	{{0, 7, 14, 7, 0}, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},  // stock 65" layout: 0/7/14/7/0
 	3, 255, 1, 2000,
-	300, 950, 900, 350,  // ponytail: WS2811 fast-mode values; the box's strip may want tuning (web page)
+	308, 923, 923, 308,  // stock BK timing: UART2 6.5 Mbaud, 6N1, bit1=0x20 bit0=0x3E (docs/findings.md)
 };
 static Settings cfg;
 static Preferences prefs;
