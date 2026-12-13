@@ -207,7 +207,8 @@ static String statusLine() {
 	static uint8_t f[HS_FRAME_BYTES];
 	uint32_t seq = getFrame(f, &ms);
 	return String("frames ok ") + g_ok + ", dropped " + g_dropped + " (last dropped length " + g_lastDropLen + "), last frame " +
-		(seq ? String(millis() - ms) + " ms ago" : String("never")) + ", output " + (cfg.on ? "on" : "off");
+		(seq ? String(millis() - ms) + " ms ago" : String("never")) + ", output " + (cfg.on ? "on" : "off") +
+		", wifi " + (WiFi.status() == WL_CONNECTED ? WiFi.SSID() + " " + WiFi.localIP().toString() : "AP " + WiFi.softAPSSID() + " " + WiFi.softAPIP().toString());
 }
 
 static void pageRoot() {
