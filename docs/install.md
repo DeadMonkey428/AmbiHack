@@ -1,0 +1,109 @@
+# Installing AmbiHack in the sync box
+
+This guide replaces the box's Tuya Wi-Fi module (CBU) with an ESP32-S3 board running AmbiHack. You need to be
+comfortable with SMD soldering. Background and evidence for every pin: [findings.md](findings.md).
+
+## You need
+- An ESP32-S3 board (any devkit or mini board). An ESP32-C3 works too, but the one tested here had a faulty radio.
+- Thin wire (enamelled or 30 AWG), flux, a fine soldering tip, hot air or a desoldering method for the CBU module.
+- Kapton tape for strain relief, a USB cable, a small heatsink or fan for tests with the case open.
+
+## Safety rules
+Read these first. Breaking the first one killed the original module during this project.
+
+1. **Never power one side while the other is off and they are wired together.** A powered GPIO back-feeds an
+   unpowered chip through its pins; on power-up the chip can latch up (internal short, gets hot, may die).
+   That is what happened to the stock BK7231N: a USB-UART adapter stayed powered on its UART pins while the box was
+   switched off and on.
+   - Power up: ESP32 on USB first, then the box.
+   - Power down: box first, then unplug the ESP32.
+   - Never unplug or replug the ESP32 while the box is on and wired.
+2. **Do not connect pad 14 (3.3 V) while the ESP32 is on USB.** Two supplies would fight.
+3. **The HDMI chip (GSV2002) uses the lid as its heatsink** (thermal pad in the lid). With the case open it gets hot:
+   cool it during tests, keep tests short, and refit the lid when done.
+4. **Back up the original firmware before removing the module** if you may ever want it back (see the flashing notes
+   in findings.md). The backup contains the device's Tuya keys: keep it private.
+
+## 1. Flash the ESP32 first
+Flash before wiring, with only USB connected:
+
+```sh
+pio run -d fw/c3 -e s3 -t upload --upload-port COMx
+```
+
+If the board does not start after flashing (no serial output; `esptool chip-id` with `--before no_reset` says
+"Staying in bootloader"), replug USB. Only do that while the board is not wired to a powered box.
+
+## 2. Remove the CBU module and wire the ESP32
+CBU pinout, module seen from the top, antenna up:
+
+```
+              +-------- antenna --------+
+   P14  1  o--|                          |--o  21  P15
+   P16  2  o--|                          |--o  20  P17
+   P20  3  o--|                          |--o  19  P9
+   P22  4  o--|          CBU             |--o  18  CEN
+   P23  5  o--|                          |--o  17  P28
+   P1   6  o--|                          |--o  16  RX1
+   P0   7  o--|                          |--o  15  TX1
+              +--+----+----+----+----+----+----+--+
+                 8    9   10   11   12   13   14
+                P8   P7   P6  P26  P24  GND  3V3
+```
+
+Solder these six wires from the CBU pads on the box to the ESP32:
+
+| CBU pad | Signal | ESP32 GPIO |
+|---|---|---|
+| 1 | SPI clock from the box's ESP32 | 6 |
+| 2 | SPI data | 7 |
+| 21 | SPI chip select | 10 |
+| 7 | strip data (into the NOR gate) | 5 |
+| 8 | strip enable, LOW = on | 4 |
+| 13 | ground | GND |
+
+Leave everything else open: pad 20 (MISO) is not needed, 15/16/18 are the old module's UART and reset,
+and pad 14 (3.3 V) stays off while you power the ESP32 from USB.
+
+**Torn pad 8:** the pads lift easily. On board A4E32MGS02KR the pad 8 trace runs past 6R19 to a via right of
+capacitor 2C24; scrape the via clean, add flux and solder the GPIO4 wire there. Fix every wire with Kapton
+before soldering so nothing pulls on the pads.
+
+## 3. First test
+1. ESP32 on USB, then the box on (with cooling).
+2. Open a serial monitor at 115200 baud. Every 5 s a status line shows `frames ok ...`; it counts up about 10 per
+   second with a picture and about 1 per second without HDMI.
+3. Type `fill FF0000`: the strip turns red. Try `fill 00FF00` (green) and `fill 0000FF` (blue), then `fill off`.
+   - Strip stays dark: check pad 7 and pad 8. `en 1` sets the enable pin HIGH in case your board is wired the other way.
+   - Wrong colours: change the colour order of the section on the web page.
+4. Show [tools/testbild.html](../tools/testbild.html) full screen on the HDMI source: red top left, green top right,
+   blue bottom left, white bottom right. The strip should show the same colours in the same places.
+
+## 4. Set up
+1. Join the Wi-Fi `AmbiHack-XXXX`. The settings page opens by itself (captive portal); otherwise open
+   `http://192.168.4.1`.
+2. Under *Device, Wi-Fi* enter your home network. The box restarts and is then at `http://ambihack.local`.
+3. Set a password under *Device, Password* (user `ambihack`). It protects the page, firmware updates and the setup Wi-Fi.
+   Forgot it: serial command `pw off`.
+4. Describe your strip under *Strip*: one section per piece, in the order the data runs from the box. Use
+   *Show section ends* (first pixel green, last red) and tap pixels in the preview to check. Press *Save*.
+5. *Sample depth* 1 skips the outermost picture column, which the box's ESP32 sends as junk.
+
+Extending the strip or appending another one: it runs from the box's power supply, so it needs the same voltage,
+and the supply must deliver the extra current. All strips in the chain share one data line and one timing
+(WS2811 and WS2812B both work with the stock timing).
+
+## 5. Home Assistant
+The box joins Home Assistant over MQTT discovery and appears as the device *AmbiHack* (light with brightness and
+effects, sensors for picture, frame rate and Wi-Fi). Enter the broker under *Device, Home Assistant*.
+
+With the Mosquitto add-on, prefer a login from the add-on's own *logins* list over a Home Assistant user: the add-on
+checks Home Assistant users through the Supervisor, and right after a Home Assistant restart that check can fail.
+The MQTT integration then stops and asks for re-authentication.
+
+## 6. Permanent install (open)
+Not done yet: powering the ESP32 from pad 14 instead of USB needs a check that the box's 3.3 V regulator can supply
+the extra ~100 to 300 mA (Wi-Fi peaks). Until then keep the ESP32 on its own USB supply, and follow rule 1 above.
+
+## Going back
+The stock firmware ran on the removed CBU. To restore it, fit a new CBU module and flash the backup (safety rule 4).

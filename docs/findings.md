@@ -21,6 +21,15 @@ Buttons next to CBU: **lower = BK CEN (reset)**, upper = probably ESP32 EN.
 - Read: `python -m ltchiptool flash read -d COM16 -B 115200 -b 115200 beken-72xx dumps/bk7231n_dump1.bin`, then press the lower button once. ~200 s, CRC OK.
 - `dumps/` holds the original BK firmware backup **and the device's Tuya keys**: never publish it.
 
+## Incident: the stock BK7231N died (2026-12-13)
+- Setup: Blue Pill bridge on USB (PA9 -> tuya_rx), box switched off and on several times while the bridge stayed powered.
+- Symptom: the CBU got hot and the box lost power; after everything was unplugged it ran again, but the BK7231N
+  never booted again (no boot log, no bootloader answer). ESP32, HDMI chip and auth chip kept working.
+- Likely cause: latch-up from back-feeding through the UART pin into the unpowered BK, possibly with a damaged
+  bootloader as a result. Not proven.
+- Lessons, now the safety rules in [install.md](install.md): never power one side of a wired link while the other is
+  off; power the add-on first and the box second, and the box off first; disconnect adapters before power-cycling.
+
 ## Where the LED layout lives
 In the BK7231N Tuya app (not in the ESP32 config). Debug strings in the app:
 `tv_sync_seg:%d %d %d %d`, `single_seg_len:%d`, `segments_num`, `segments_list:%d %d %d %d`,
@@ -86,5 +95,19 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - The ESP32-C3 board first used could receive Wi-Fi (scan saw networks at -60 dBm) but its own access point was never
   visible, even at 8.5 dBm TX power: a faulty board. The ESP32-S3 replaced it.
 
+## Firmware v2 (2026-12-14)
+- Strip described as a chain of up to 12 sections (side, from/to %, colour order, or dark); up to 300 pixels.
+- Web page with live preview, test patterns, LED type presets, export/import, password; captive portal on the setup AP.
+- Home Assistant over MQTT discovery (light + sensors). Seen while testing: the MQTT integration can stop after a
+  Home Assistant restart: the Mosquitto add-on checks HA-user logins through the Supervisor, which
+  could not reach the still-starting Core ("Home Assistant not running, checking cache") and refused the login; the
+  integration then waits for re-authentication. An add-on login avoids that path.
+
 ## Open
-- Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the C3.
+- The 0x7E packets between frames (15/16 bytes, about 1 per 2 frames): meaning unknown. Next steps: collect all
+  distinct packets while changing the source (no signal, resolutions, HDR, other inputs), and look for the 0x7E
+  parser in the BK app (`tools/re/bkdis.py`).
+- Powering the ESP32 from pad 14: is the box's 3.3 V regulator strong enough for Wi-Fi peaks?
+- Wi-Fi: if the home network is missing at boot, the box stays in setup AP mode until the next restart
+  (needs a background retry before permanent use).
+- Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the ESP32.

@@ -22,6 +22,7 @@ AmbiHack replaces the box's Tuya Wi-Fi module with an ESP32 so that:
 | Strip | WS2811, 28 ICs of 3 LEDs (84 LEDs), byte order B R G, driven through an inverting NOR gate |
 
 The full reverse-engineering notes are in [docs/findings.md](docs/findings.md): pin map, SPI frame format and WS2811 timing.
+Step-by-step installation, safety rules and setup: [docs/install.md](docs/install.md).
 
 ## Hardware
 
