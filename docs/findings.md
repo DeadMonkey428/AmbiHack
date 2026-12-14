@@ -65,7 +65,7 @@ all go through the function table at RAM 0x406634) plus the key, LED, ADC, UART 
 | 8 | P8 | strip enable, output. `uart_lumina_init` drives it **LOW** (0x5dc8c); the only HIGH is a short moment at pin setup (0x5dc50). LOW = strip on | callers of `0xaa1de` | GPIO4, held LOW |
 | 10 | P6 | Tuya key, input, active LOW (`io_level` 1), long press 3000 ms = Wi-Fi reset/pairing; short press does nothing (factory test only) | key struct at RAM 0x4009bc = `06 01 .. .. b8 0b .. .. f9 e0 05 00` | optional; the C3 already opens its setup AP when Wi-Fi fails |
 | 9 | P7 | input in factory test mode only | `prodtest in port:%d` 0x5d960 | not needed |
-| 5 | P23 (ADC) | mic/music mode (`MIC_MAIN_TASK`, saradc) | 0x5e3e0 | not needed (sync only) |
+| 5 | P23 (ADC) | mic/music mode (`MIC_MAIN_TASK`, saradc) | 0x5e3e0 | not wired; needed only for a music mode (README, *Not included*) |
 | 15/16 | TX1/RX1 | log + flashing | | not needed |
 
 No indicator LED is driven: the `led_driver` / `tuya_create_led_handle_select` strings exist, but no code points to them.

@@ -10,7 +10,8 @@ AmbiHack replaces the box's Tuya Wi-Fi module with an ESP32 so that:
 
 - the strip works without Tuya, an account or the cloud: everything runs on the local network;
 - the LED layout can be set for any TV size (43", 75", ...) on a web page;
-- only HDMI sync mode is supported. Music mode and scenes are left out.
+- the box is an ambilight: HDMI sync, plus a fixed colour and a running dot from Home Assistant. The stock app's
+  other modes are left out (see [Not included](#not-included)).
 
 ## How the box works
 
@@ -138,6 +139,17 @@ A status line is printed every 5 s.
 
 The quadrant test picture [tools/testbild.html](tools/testbild.html) (red / green / blue / white) shows full screen
 in any browser. Use it to check that colours land in the right place.
+
+## Not included
+
+The stock Tuya app had two more modes. AmbiHack leaves them out for now:
+
+- **Music mode:** the box has a microphone; the strip reacts to sound in the room, without a picture. The microphone
+  sits on CBU pad 5 (P23, analog input), which AmbiHack does not wire. Adding it: a wire from pad 5 to a free ADC pin
+  of the ESP32 and a sound-to-colour effect in the firmware. Music-reactive light through Home Assistant or WLED may
+  be the simpler route.
+- **Scenes:** preset effects such as rainbow, breathing or colour fades. AmbiHack has *Solid colour* and *Running dot*
+  as Home Assistant effects; more effects are software only and would show up in the effect list.
 
 ## Repository layout
 
