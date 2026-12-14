@@ -1,7 +1,8 @@
 # AmbiHack (WIP)
 
-> 🚧 **Work in progress, not ready for use.** HDMI frames arrive at the ESP32 and their format is confirmed.
-> Driving the strip has not yet been confirmed on real hardware. Things will change.
+> 🚧 **Work in progress.** HDMI sync works on the bench: frames arrive, and the strip shows the picture's edge
+> colours with the stock 65" layout. Not yet done: other TV sizes tested, permanent install, install guide.
+> Things will change.
 
 Local, cloud-free firmware for the **Eurodomest / LSC "Smart HDMI Sync Box"** (Action 6204000100, 65" RGBIC set,
 board A4E32MGS02KR). The stock box only works through the Tuya app, and its LED layout is fixed for 65" TVs.

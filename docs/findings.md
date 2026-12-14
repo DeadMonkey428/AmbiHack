@@ -77,5 +77,14 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
   (starts 0x7E, ends 0x0D). Not needed for the ambilight; meaning unknown.
 - MISO left unconnected: the ESP32 keeps sending, so it needs no replies.
 
+## Phase 1 result (strip driven by the ESP32-S3, 2026-12-14)
+- With P8 held LOW and the stock timing (308/923 ns) the strip lights. Byte order per IC is **B, R, G**
+  (serial `fill` test: red, green and blue all correct after the fix).
+- The quadrant test picture shows correctly on the stock 65" layout (left 7, top 14, right 7, depth 1).
+- Repair note: on this unit pad 8 (P8) was torn off. Its trace runs from the pad, past 6R19, to a via right of 2C24;
+  the GPIO4 wire is soldered to that via.
+- The ESP32-C3 board first used could receive Wi-Fi (scan saw networks at -60 dBm) but its own access point was never
+  visible, even at 8.5 dBm TX power: a faulty board. The ESP32-S3 replaced it.
+
 ## Open
 - Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the C3.
