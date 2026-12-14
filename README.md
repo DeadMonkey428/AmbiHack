@@ -69,7 +69,8 @@ sh fw/test.sh
 ## Setup
 
 1. On first start, or when it cannot join a network, the ESP32 opens an access point `AmbiHack-XXXX`.
-   It is open until you set a password (see below).
+   It is open until you set a password (see below). If your Wi-Fi is only missing for a while (power cut, router
+   still starting), the box keeps trying it every 30 s and the access point goes away once it is connected.
 2. Connect to it, open `http://192.168.4.1`, and enter your Wi-Fi.
 3. After the restart, open `http://ambihack.local` or the IP address your router gave the device.
 
