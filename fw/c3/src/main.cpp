@@ -184,7 +184,7 @@ static void testPattern() {
 	memset(g_state, 0, sizeof g_state);
 	if (g_test == T_FILL)
 		for (int i = 0; i < n; i++) { g_state[i * 3] = g_testArg >> 16; g_state[i * 3 + 1] = g_testArg >> 8; g_state[i * 3 + 2] = g_testArg; }
-	if (g_test == T_PIXEL && (int)g_testArg < n) memset(g_state + g_testArg * 3, 255, 3);
+	if (g_test == T_PIXEL && g_testArg < (uint32_t)n) memset(g_state + g_testArg * 3, 255, 3);
 	if (g_test == T_CHASE && n) memset(g_state + (millis() / 100 % n) * 3, 255, 3);
 	if (g_test == T_ENDS)  // first pixel of each section green, last red
 		for (int s = 0, p = 0; s < cfg.layout.nsec; p += cfg.layout.sec[s++].count) {
@@ -311,7 +311,7 @@ static void apiCfgPost() {
 			: "Not applied: a section needs from and to between 0 and 100, and they must differ.");
 		return;
 	}
-	if (!g_dark) ledBlack();  // old pixel count: clear the strip before the layout changes
+	if (!g_dark && hs_pixels(&n.layout) != hs_pixels(&cfg.layout)) ledBlack();  // clear with the old count before it changes
 	bool timing = memcmp(&n.t0h, &cfg.t0h, 4 * sizeof(uint16_t)) != 0;
 	cfg = n;
 	if (timing) ledEncoder();
@@ -342,7 +342,7 @@ static void apiTest() {
 
 static void apiPw() {
 	String p = web.arg("pw");
-	if (p.length() && p.length() < 8) { web.send(400, "text/plain", "Not set: at least 8 characters (Wi-Fi needs that)."); return; }
+	if (p.length() && (p.length() < 8 || p.length() > 63)) { web.send(400, "text/plain", "Not set: 8 to 63 characters (Wi-Fi needs that)."); return; }
 	prefs.putString("pw", p);
 	g_pw = p;
 	web.send(200, "text/plain", p.length() ? "Password set. Log in as user ambihack. The setup Wi-Fi uses it after the next restart."
@@ -426,7 +426,7 @@ static void serialStep() {
 	}
 	if (cmd.startsWith("fill")) {  // "fill RRGGBB" (for an hour) or "fill off"
 		bool on = cmd.length() == 11;
-		startTest(on ? T_FILL : T_NONE, strtoul(cmd.c_str() + 5, nullptr, 16), 3600);
+		startTest(on ? T_FILL : T_NONE, on ? strtoul(cmd.c_str() + 5, nullptr, 16) : 0, 3600);
 		Serial.printf("fill %s\n", on ? cmd.c_str() + 5 : "off");
 		return;
 	}

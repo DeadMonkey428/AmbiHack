@@ -52,7 +52,7 @@ Pixels = driver ICs (the box strip has 3 LEDs per IC).</small></p>
 <br><small id=wifi></small></fieldset></form>
 
 <form method=post action=/api/pw><fieldset><legend>Password for this page and the setup Wi-Fi</legend>
-<input name=pw type=password placeholder="8+ characters, empty = off"> <button>Set</button>
+<input name=pw type=password placeholder="8-63 characters, empty = off"> <button>Set</button>
 <small id=pwst></small></fieldset></form>
 
 <form method=post action=/update enctype=multipart/form-data><fieldset><legend>Firmware update (.bin)</legend>
