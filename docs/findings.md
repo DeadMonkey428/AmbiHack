@@ -83,7 +83,8 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - Column 0 arrives at about 60 % brightness and column 15 is junk; rows 0 and 15 look fine. The mapping therefore samples
   `depth` cells in from the edge (default 1).
 - Between frames the ESP32 sends 15/16-byte packets, e.g. `7E 00 00 00 00 00 00 24 01 01 00 00 C0 36 0D`
-  (starts 0x7E, ends 0x0D). Not needed for the ambilight; meaning unknown.
+  (starts 0x7E, ends 0x0D). Not needed for the ambilight. Format (see "0x7E packets" below):
+  `7E | 6 x 00 | type (24/34) | 01 | 01/02 | 00 00 | CRC16 hi lo | 0D`.
 - MISO left unconnected: the ESP32 keeps sending, so it needs no replies.
 
 ## Phase 1 result (strip driven by the ESP32-S3, 2026-12-14)
@@ -103,10 +104,20 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
   could not reach the still-starting Core ("Home Assistant not running, checking cache") and refused the login; the
   integration then waits for re-authentication. An add-on login avoids that path.
 
+## 0x7E packets and the stock BK firmware (dump analysis, 2026-12-14)
+- Checksum: CRC-16/XMODEM (poly 0x1021, init 0, no reflection) over bytes 1..11, stored big-endian in bytes 12..13.
+  Checked on both captured packets (`...24 01 01 00 00` -> C0 36, `...34 01 02 00 00` -> 9D 3C).
+- The stock BK app does not use them. Its SPI receive loop (app at 0x5a0e4) first drains whatever is left in the
+  SPI FIFO byte by byte and throws it away (log "Clear FIFO:%d", driver 0x18e58), then waits up to 500 ms for one
+  768-byte DMA frame. It has no 0x1021 CRC table or constant and no compare against 0x7E in the SPI code.
+- The 768-byte frame is checked only for "all zero" (memcmp against a zeroed buffer) to tell picture / no picture.
+- The aspect ratio ("frame size change to 16:9 / 4:3 / 21:9", app 0x59c58) is worked out by the BK itself from the
+  picture: black bars are detected with a level threshold of 30 and a change needs about 20 frames in a row.
+  It does not come from the 0x7E packets. This is a feature we could copy (skip black bars when sampling the edges).
+
 ## Open
-- The 0x7E packets between frames (15/16 bytes, about 1 per 2 frames): meaning unknown. Next steps: collect all
-  distinct packets while changing the source (no signal, resolutions, HDR, other inputs), and look for the 0x7E
-  parser in the BK app (`tools/re/bkdis.py`).
+- The 0x7E packets: the payload meaning is still unknown (see below). Next step: collect all distinct packets while
+  changing the source (no signal, resolutions, HDR, other inputs).
 - Powering the ESP32 from pad 14: is the box's 3.3 V regulator strong enough for Wi-Fi peaks?
 - Wi-Fi: if the home network is missing at boot, the box stays in setup AP mode until the next restart
   (needs a background retry before permanent use).
