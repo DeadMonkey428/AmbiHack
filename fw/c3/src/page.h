@@ -120,6 +120,15 @@ box-shadow:0 10px 30px #0008;transition:transform .2s;white-space:nowrap;max-wid
 				<label>Password<input name=pass type=password></label>
 				<div class=row><button class=primary>Connect and restart</button></div>
 			</form></details>
+		<details><summary>Home Assistant</summary>
+			<form onsubmit="mqtt(this);return false">
+				<p class=note id=mqst></p>
+				<div class=pair><label>MQTT broker address<input name=host id=mq_host placeholder="homeassistant.local" autocomplete=off></label>
+				<label>Port<input name=port id=mq_port type=number min=1 max=65535></label></div>
+				<div class=pair><label>User<input name=user id=mq_user autocomplete=off></label>
+				<label>Password<input name=pass type=password placeholder="unchanged if empty" autocomplete=new-password></label></div>
+				<div class=row><button class=primary>Save and connect</button></div>
+			</form></details>
 		<details><summary>Password</summary>
 			<form method=post action=/api/pw>
 				<p class=note id=pwst></p>
@@ -166,7 +175,24 @@ function render() {
 	$('type').innerHTML = opts(TYPES.map(x => x[0]), t < 0 ? 2 : t);
 	$('wifi').textContent = 'Now: ' + c.wifi;
 	$('pwst').textContent = c.pw ? 'A password is set. Log in as user ambihack.' : 'No password yet: anyone in range of the setup Wi-Fi can change settings.';
-	rows(); geo();
+	rows(); geo(); hass();
+}
+function hass() {
+	$('mq_host').value = c.mq_host; $('mq_port').value = c.mq_port; $('mq_user').value = c.mq_user;
+	$('mqst').textContent = !c.sta ? 'Connect the box to your home Wi-Fi first.'
+		: c.mq_ok ? 'Connected. The box shows up in Home Assistant as the device AmbiHack.'
+		: c.mq_host ? `Not connected to ${c.mq_host}:${c.mq_port}. Check the address and the login.`
+		: 'Enter your MQTT broker (for example the Mosquitto add-on) and the box shows up in Home Assistant by itself.';
+}
+async function mqtt(f) {
+	try {
+		const r = await fetch('/api/mqtt', { method: 'POST', body: new URLSearchParams(new FormData(f)) });
+		bar(await r.text(), !r.ok); f.pass.value = '';
+		setTimeout(async () => {
+			const j = await (await fetch('/api/cfg')).json();
+			['sta', 'mq_ok', 'mq_host', 'mq_port', 'mq_user'].forEach(k => c[k] = j[k]); hass(); $('bar').className = '';
+		}, 3000);
+	} catch (e) { bar('No connection to the box. Check the Wi-Fi.', 1); }
 }
 function bar(text, err) { $('msg').textContent = text; $('bar').className = 'show' + (err ? ' err' : ''); }
 function changed() { geo(); outs(); clearTimeout(timer); timer = setTimeout(() => post(0), 250); }

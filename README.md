@@ -85,9 +85,21 @@ The web page has:
 - **Test patterns:** fill colour, running dot, section ends (first pixel green, last red). They stop after 15 s.
 - **Backup:** export and import the settings as a JSON file.
 - **Password:** protects the page (user `ambihack`) and the setup access point. Serial `pw off` removes it.
+- **Home Assistant:** MQTT broker settings (see below).
 - **Firmware update** (OTA).
 
 Changes apply at once; **Save** keeps them after a restart.
+
+### Home Assistant
+
+The box joins Home Assistant over MQTT with discovery, so it appears by itself as the device **AmbiHack**:
+
+- **Light:** on = HDMI sync, off = dark, brightness. Effects: *HDMI sync*, *Solid colour* (picking a colour switches to it),
+  *Running dot*.
+- **Sensors:** HDMI picture (on/off), frame rate, Wi-Fi signal.
+
+Setup: put the box on your home Wi-Fi, then enter the broker (for example the Mosquitto add-on: the Home Assistant
+address, port 1883, and a Home Assistant user) under *Device, Home Assistant* on the web page.
 
 An appended strip runs from the box's power supply: it needs the same voltage, and the supply must deliver the extra current.
 

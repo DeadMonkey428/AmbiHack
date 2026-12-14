@@ -12,10 +12,14 @@
 #include "driver/gpio.h"
 #include "driver/rmt_tx.h"
 #include "driver/rmt_encoder.h"
+#include "mqtt_client.h"
 extern "C" {
 #include "../../src/hdmisync_map.h"
+#include "../../src/ha_light.h"
 }
 #include "page.h"
+
+#define FW_VERSION "2026.12.14"
 
 // pins (same numbers on C3 and S3): on the C3 these are the SPI2 IOMUX pins for the ESP32's bus, any free pins for the strip; avoid strapping pins 2, 8, 9
 #define PIN_SCLK 6
@@ -233,6 +237,148 @@ static void loadSettings() {
 
 static void saveSettings() { prefs.putBytes(CFG_KEY, &cfg, sizeof cfg); }
 
+// ---- Home Assistant over MQTT (discovery: the box shows up as device "AmbiHack") -------------------
+// Light "AmbiHack": on = HDMI sync, brightness, effects Solid colour / Running dot. Sensors: signal, frame rate, Wi-Fi.
+#define HA_FOREVER (20UL * 24 * 3600)  // effects from HA run until changed (startTest takes seconds; < 24.8 days)
+static esp_mqtt_client_handle_t g_mqtt;
+static String g_mqHost, g_mqUser, g_mqPass, g_id, g_base;
+static uint16_t g_mqPort;
+static volatile bool g_mqOk, g_mqAnnounce;
+static char g_cmd[256];
+static volatile bool g_cmdNew;
+static portMUX_TYPE g_cmdMux = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t g_haColour = 0xFFFFFF;  // last colour HA picked for "Solid colour"
+
+// runs in the MQTT task: only hand over, the loop does the work
+static void mqttEvent(void *, esp_event_base_t, int32_t id, void *data) {
+	esp_mqtt_event_handle_t e = (esp_mqtt_event_handle_t)data;
+	if (id == MQTT_EVENT_CONNECTED) { g_mqOk = true; g_mqAnnounce = true; }
+	else if (id == MQTT_EVENT_DISCONNECTED) g_mqOk = false;
+	else if (id == MQTT_EVENT_DATA && e->current_data_offset == 0 && e->data_len == e->total_data_len && e->data_len < (int)sizeof g_cmd) {
+		portENTER_CRITICAL(&g_cmdMux);
+		memcpy(g_cmd, e->data, e->data_len);
+		g_cmd[e->data_len] = 0;
+		g_cmdNew = true;
+		portEXIT_CRITICAL(&g_cmdMux);
+	}
+}
+
+static void mqttStart() {
+	if (g_mqtt) {
+		esp_mqtt_client_stop(g_mqtt);
+		esp_mqtt_client_destroy(g_mqtt);
+		g_mqtt = nullptr;
+		g_mqOk = false;
+	}
+	g_mqHost = prefs.getString("mq_host", "");
+	g_mqPort = prefs.getUShort("mq_port", 1883);
+	g_mqUser = prefs.getString("mq_user", "");
+	g_mqPass = prefs.getString("mq_pass", "");
+	if (!g_mqHost.length() || WiFi.status() != WL_CONNECTED) return;
+	static String will;
+	will = g_base + "/status";
+	esp_mqtt_client_config_t m = {};
+	m.broker.address.hostname = g_mqHost.c_str();
+	m.broker.address.port = g_mqPort;
+	m.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
+	m.credentials.client_id = g_id.c_str();
+	if (g_mqUser.length()) m.credentials.username = g_mqUser.c_str();
+	if (g_mqPass.length()) m.credentials.authentication.password = g_mqPass.c_str();
+	m.session.last_will.topic = will.c_str();
+	m.session.last_will.msg = "offline";
+	m.session.last_will.qos = 1;
+	m.session.last_will.retain = 1;
+	m.buffer.size = 2048;  // the discovery message is ~1.3 KB
+	g_mqtt = esp_mqtt_client_init(&m);
+	esp_mqtt_client_register_event(g_mqtt, MQTT_EVENT_ANY, mqttEvent, nullptr);
+	esp_mqtt_client_start(g_mqtt);
+}
+
+static void mqttPub(const String &topic, const String &payload, bool retain) {
+	esp_mqtt_client_publish(g_mqtt, topic.c_str(), payload.c_str(), payload.length(), 1, retain);
+}
+
+static void haDiscovery() {
+	String b = g_base, u = g_id;
+	String d = String("{\"dev\":{\"ids\":\"") + u + "\",\"name\":\"AmbiHack\",\"mf\":\"AmbiHack\",\"mdl\":\"HDMI sync box\",\"sw\":\"" FW_VERSION
+		"\",\"cu\":\"http://" + WiFi.localIP().toString() + "/\"},\"o\":{\"name\":\"AmbiHack\",\"sw\":\"" FW_VERSION "\"},"
+		"\"avty_t\":\"" + b + "/status\",\"cmps\":{"
+		"\"light\":{\"p\":\"light\",\"uniq_id\":\"" + u + "_light\",\"name\":null,\"schema\":\"json\",\"cmd_t\":\"" + b + "/light/set\","
+		"\"stat_t\":\"" + b + "/light\",\"brightness\":true,\"sup_clrm\":[\"rgb\"],\"effect\":true,"
+		"\"fx_list\":[\"" + HS_EFFECTS[0] + "\",\"" + HS_EFFECTS[1] + "\",\"" + HS_EFFECTS[2] + "\"]},"
+		"\"signal\":{\"p\":\"binary_sensor\",\"uniq_id\":\"" + u + "_signal\",\"name\":\"HDMI picture\",\"stat_t\":\"" + b + "/sensor\","
+		"\"val_tpl\":\"{{ value_json.signal }}\",\"pl_on\":\"on\",\"pl_off\":\"off\"},"
+		"\"fps\":{\"p\":\"sensor\",\"uniq_id\":\"" + u + "_fps\",\"name\":\"Frame rate\",\"stat_t\":\"" + b + "/sensor\","
+		"\"val_tpl\":\"{{ value_json.fps }}\",\"unit_of_meas\":\"fps\",\"stat_cla\":\"measurement\",\"ent_cat\":\"diagnostic\"},"
+		"\"rssi\":{\"p\":\"sensor\",\"uniq_id\":\"" + u + "_rssi\",\"name\":\"Wi-Fi signal\",\"stat_t\":\"" + b + "/sensor\","
+		"\"val_tpl\":\"{{ value_json.rssi }}\",\"unit_of_meas\":\"dBm\",\"dev_cla\":\"signal_strength\",\"stat_cla\":\"measurement\",\"ent_cat\":\"diagnostic\"}}}";
+	mqttPub("homeassistant/device/" + u + "/config", d, true);
+	mqttPub(b + "/status", "online", true);
+	esp_mqtt_client_subscribe(g_mqtt, (b + "/light/set").c_str(), 1);
+}
+
+static String haLightState() {
+	int fx = g_test == T_FILL ? 1 : g_test == T_CHASE ? 2 : 0;
+	uint32_t c = g_test == T_FILL ? g_testArg : g_haColour;
+	return String("{\"state\":\"") + (cfg.on || fx ? "ON" : "OFF") + "\",\"brightness\":" + cfg.bright +
+		",\"color_mode\":\"rgb\",\"color\":{\"r\":" + (c >> 16 & 255) + ",\"g\":" + (c >> 8 & 255) + ",\"b\":" + (c & 255) +
+		"},\"effect\":\"" + HS_EFFECTS[fx] + "\"}";
+}
+
+static void haCommand(const char *json) {
+	hs_light_cmd_t c;
+	hs_light_parse(json, &c);
+	Settings before = cfg;
+	if (c.state == 0) {
+		cfg.on = 0;
+		if (g_test) startTest(T_NONE, 0, 0);
+	} else {
+		if (c.bright >= 0) cfg.bright = c.bright;
+		if (c.rgb >= 0) { g_haColour = c.rgb; startTest(T_FILL, g_haColour, HA_FOREVER); }
+		else if (c.effect == 1) startTest(T_FILL, g_haColour, HA_FOREVER);
+		else if (c.effect == 2) startTest(T_CHASE, 0, HA_FOREVER);
+		else if (c.effect == 0 || (c.state == 1 && !g_test)) {
+			if (g_test) startTest(T_NONE, 0, 0);
+			cfg.on = 1;
+		}
+	}
+	if (memcmp(&before, &cfg, sizeof cfg) != 0) saveSettings();  // on/off and brightness survive a restart
+}
+
+static void mqttStep() {
+	static String lastState;
+	static uint32_t lastSensor, lastOk;
+	if (!g_mqtt || !g_mqOk) return;
+	if (g_mqAnnounce) {
+		g_mqAnnounce = false;
+		haDiscovery();
+		lastState = "";
+		lastSensor = millis();  // first sensor values after 10 s, so the frame rate covers a full window
+		lastOk = g_ok;
+	}
+	if (g_cmdNew) {
+		char cmd[sizeof g_cmd];
+		portENTER_CRITICAL(&g_cmdMux);
+		memcpy(cmd, g_cmd, sizeof cmd);
+		g_cmdNew = false;
+		portEXIT_CRITICAL(&g_cmdMux);
+		haCommand(cmd);
+	}
+	String s = haLightState();
+	if (s != lastState) { mqttPub(g_base + "/light", s, true); lastState = s; }
+	if (millis() - lastSensor >= 10000) {
+		uint32_t ms, ok = g_ok;
+		static uint8_t f[HS_FRAME_BYTES];
+		uint32_t seq = getFrame(f, &ms);
+		bool live = seq && millis() - ms <= cfg.timeout_ms;
+		float fps = (ok - lastOk) * 1000.0f / (millis() - lastSensor);
+		lastOk = ok;
+		lastSensor = millis();
+		mqttPub(g_base + "/sensor", String("{\"fps\":") + String(fps, 1) + ",\"signal\":\"" + (live ? "on" : "off") +
+			"\",\"rssi\":" + WiFi.RSSI() + "}", false);
+	}
+}
+
 // ---- web ----------------------------------------------------------------------------------------
 static int arg(const char *name, int lo, int hi, int def) {
 	if (!web.hasArg(name)) return def;
@@ -277,7 +423,8 @@ static void apiCfgGet() {
 		const hs_section_t &s = l.sec[i];
 		h += String(i ? "," : "") + "[" + s.count + "," + s.side + "," + s.from + "," + s.to + "," + s.order + "]";
 	}
-	h += "],\"pw\":" + String(g_pw.length() ? 1 : 0) + ",\"wifi\":" + json(wifiText()) + "}";
+	h += "],\"pw\":" + String(g_pw.length() ? 1 : 0) + ",\"wifi\":" + json(wifiText()) + ",\"sta\":" + (WiFi.status() == WL_CONNECTED ? 1 : 0) +
+		",\"mq_host\":" + json(g_mqHost) + ",\"mq_port\":" + g_mqPort + ",\"mq_user\":" + json(g_mqUser) + ",\"mq_ok\":" + (g_mqOk ? 1 : 0) + "}";
 	web.send(200, "application/json", h);
 }
 
@@ -352,6 +499,16 @@ static void apiPw() {
 		: "Password removed.");
 }
 
+// broker for Home Assistant; an empty password field keeps the stored one, an empty host turns MQTT off
+static void apiMqtt() {
+	prefs.putString("mq_host", web.arg("host"));
+	prefs.putUShort("mq_port", arg("port", 1, 65535, 1883));
+	prefs.putString("mq_user", web.arg("user"));
+	if (web.arg("pass").length()) prefs.putString("mq_pass", web.arg("pass"));
+	mqttStart();
+	web.send(200, "text/plain", web.arg("host").length() ? "Saved. Connecting to the broker." : "Home Assistant link turned off.");
+}
+
 static void pageWifi() {
 	prefs.putString("ssid", web.arg("ssid"));
 	prefs.putString("pass", web.arg("pass"));
@@ -408,6 +565,7 @@ static void wifiInit() {
 	route("/api/live", HTTP_GET, apiLive);
 	route("/api/test", HTTP_POST, apiTest);
 	route("/api/pw", HTTP_POST, apiPw);
+	route("/api/mqtt", HTTP_POST, apiMqtt);
 	route("/wifi", HTTP_POST, pageWifi);
 	web.on("/update", HTTP_POST, pageUpdateDone, pageUpdateChunk);
 	web.onNotFound([]() {  // OS connectivity checks (generate_204, hotspot-detect, connecttest) land here
@@ -478,6 +636,12 @@ void setup() {
 	ledBlack();
 	rxInit();
 	wifiInit();
+	String mac = WiFi.macAddress();
+	mac.replace(":", "");
+	mac.toLowerCase();
+	g_id = "ambihack_" + mac.substring(6);
+	g_base = "ambihack/" + mac.substring(6);
+	mqttStart();
 	Serial.println("AmbiHack ready");
 }
 
@@ -485,6 +649,7 @@ void loop() {
 	outputStep();
 	web.handleClient();
 	if (g_ap) dns.processNextRequest();
+	mqttStep();
 	serialStep();
 	delay(1);
 }
