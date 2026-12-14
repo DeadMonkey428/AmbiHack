@@ -5,6 +5,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <DNSServer.h>
 #include <Update.h>
 #include <Preferences.h>
 #include "driver/spi_slave.h"
@@ -45,6 +46,8 @@ static Settings cfg;
 static Preferences prefs;
 static WebServer web(80);
 static String g_pw;  // page + setup AP password; empty = open
+static DNSServer dns;  // setup AP only: every name points to us, so phones and laptops open the page (captive portal)
+static bool g_ap;
 
 // ---- receive ----------------------------------------------------------------------------------
 static WORD_ALIGNED_ATTR uint8_t rxbuf[2][RX_BUF];
@@ -393,6 +396,7 @@ static void wifiInit() {
 		snprintf(name, sizeof name, "AmbiHack-%04X", (uint16_t)(ESP.getEfuseMac() >> 32));
 		WiFi.mode(WIFI_AP);
 		WiFi.softAP(name, g_pw.length() >= 8 ? g_pw.c_str() : nullptr);
+		g_ap = dns.start(53, "*", WiFi.softAPIP());
 	}
 #if CONFIG_IDF_TARGET_ESP32C3
 	WiFi.setTxPower(WIFI_POWER_8_5dBm);  // ponytail: C3 mini boards lose Wi-Fi at full power (weak antenna/LDO); raise if the board is good
@@ -406,6 +410,11 @@ static void wifiInit() {
 	route("/api/pw", HTTP_POST, apiPw);
 	route("/wifi", HTTP_POST, pageWifi);
 	web.on("/update", HTTP_POST, pageUpdateDone, pageUpdateChunk);
+	web.onNotFound([]() {  // OS connectivity checks (generate_204, hotspot-detect, connecttest) land here
+		if (!g_ap) { web.send(404, "text/plain", "not found"); return; }
+		web.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/");
+		web.send(302, "text/plain", "");
+	});
 	web.begin();
 }
 
@@ -475,6 +484,7 @@ void setup() {
 void loop() {
 	outputStep();
 	web.handleClient();
+	if (g_ap) dns.processNextRequest();
 	serialStep();
 	delay(1);
 }
