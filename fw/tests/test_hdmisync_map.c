@@ -253,7 +253,8 @@ static void test_bars_only_one_side_is_not_a_bar(void) {
 static void test_bars_black_frame_keeps_state(void) {
 	letterbox();
 	hs_bars_t b = feed(HS_BARS_FRAMES, 1);
-	fill(0, 0, 0);  // fade to black / no signal
+	fill(0, 0, 0);  // fade to black / no signal; the junk column stays lit
+	for (int r = 0; r < HS_GRID; r++) cell(r, 15, 200, 0, 200);
 	for (int i = 0; i < 3 * HS_BARS_FRAMES; i++) hs_bars_update(&b, &F, frame, 1);
 	assert(b.v == 2);
 	fill(255, 0, 0);  // full-screen picture again

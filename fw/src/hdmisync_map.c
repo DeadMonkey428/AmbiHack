@@ -92,8 +92,8 @@ static int bar(const hs_format_t *f, const uint8_t *frame, int side, int depth) 
 }
 
 void hs_bars_update(hs_bars_t *b, const hs_format_t *f, const uint8_t *frame, int depth) {
-	int lit = 0;
-	for (int i = 0; i < HS_FRAME_BYTES && !lit; i++) lit = frame[i] >= HS_BARS_LEVEL;
+	int lit = 0;  // only inside depth, like line_black: the junk column is not black on a black frame
+	for (int k = depth; k < HS_GRID - depth && !lit; k++) lit = !line_black(f, frame, HS_SIDE_T, k, depth);
 	if (!lit) return;  // fade to black or no signal: tells nothing about the bars
 	int t = bar(f, frame, HS_SIDE_T, depth), bo = bar(f, frame, HS_SIDE_B, depth);
 	int le = bar(f, frame, HS_SIDE_L, depth), r = bar(f, frame, HS_SIDE_R, depth);
