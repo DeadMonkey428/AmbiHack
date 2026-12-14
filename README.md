@@ -82,6 +82,8 @@ The web page has:
   Up to 12 sections and 300 pixels.
 - **Depth:** how many cells in from the screen edge to sample. The default is 1, because the box sends junk in the outermost column.
 - **Output:** brightness, smoothing, and the timeout after which the strip turns dark without a signal.
+- **Black bars:** with *Skip black bars* on (default), bars of 21:9 films and 4:3 shows are detected after about
+  2 s and the strip shows the picture next to them instead of black.
 - **LED type:** WS2811 (box strip, 308/923 ns), WS2812B or custom timing. One data line, so one timing for the whole chain.
 - **Test patterns:** fill colour, running dot, section ends (first pixel green, last red). They stop after 15 s.
 - **Backup:** export and import the settings as a JSON file.

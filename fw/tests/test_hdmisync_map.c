@@ -200,6 +200,74 @@ static void test_wire_order(void) {
 	}
 }
 
+// 21:9 film on a 16:9 screen: rows 0-1 and 14-15 black, picture red; column 15 is the ESP32's junk
+static void letterbox(void) {
+	fill(255, 0, 0);
+	for (int c = 0; c < HS_GRID; c++) { cell(0, c, 0, 0, 0); cell(1, c, 0, 0, 0); cell(14, c, 0, 0, 0); cell(15, c, 0, 0, 0); }
+	for (int r = 0; r < HS_GRID; r++) cell(r, 15, 200, 0, 200);
+}
+static hs_bars_t feed(int frames, int depth) {
+	hs_bars_t b = { 0, 0, 0, 0, 0 };
+	for (int i = 0; i < frames; i++) hs_bars_update(&b, &F, frame, depth);
+	return b;
+}
+
+static void test_bars_letterbox_needs_steady_frames(void) {
+	letterbox();
+	hs_bars_t b = feed(HS_BARS_FRAMES - 1, 1);
+	assert(b.v == 0 && b.h == 0);
+	hs_bars_update(&b, &F, frame, 1);
+	assert(b.v == 2 && b.h == 0);
+}
+
+static void test_bars_map_skips_the_bars(void) {
+	letterbox();
+	hs_bars_t b = feed(HS_BARS_FRAMES, 1);
+	hs_layout_t l = stock();
+	l.depth = 1;
+	assert(hs_map(&l, &F, frame, HS_FRAME_BYTES, out) == 28);
+	assert(px(10, 0) == 0);  // top samples a bar row: black
+	assert(hs_map_bars(&l, &F, frame, HS_FRAME_BYTES, &b, out) == 28);
+	// sides too; pixel 20 (top, far right) also covers junk column 15, as without bars
+	for (int i = 0; i < 28; i++) assert(i == 20 || (px(i, 0) == 255 && px(i, 1) == 0 && px(i, 2) == 0));
+}
+
+static void test_bars_pillarbox(void) {
+	fill(0, 255, 0);
+	for (int r = 0; r < HS_GRID; r++) { cell(r, 0, 0, 0, 0); cell(r, 1, 0, 0, 0); cell(r, 14, 0, 0, 0); cell(r, 15, 90, 0, 90); }
+	hs_bars_t b = feed(HS_BARS_FRAMES, 1);
+	assert(b.v == 0 && b.h == 2);
+	hs_layout_t l = stock();
+	l.depth = 1;
+	assert(hs_map_bars(&l, &F, frame, HS_FRAME_BYTES, &b, out) == 28);
+	for (int i = 0; i < 28; i++) assert(px(i, 1) == 255 && px(i, 0) == 0);
+}
+
+static void test_bars_only_one_side_is_not_a_bar(void) {
+	fill(255, 0, 0);
+	for (int c = 0; c < HS_GRID; c++) { cell(0, c, 0, 0, 0); cell(1, c, 0, 0, 0); }  // dark sky, bright ground
+	hs_bars_t b = feed(3 * HS_BARS_FRAMES, 1);
+	assert(b.v == 0 && b.h == 0);
+}
+
+static void test_bars_black_frame_keeps_state(void) {
+	letterbox();
+	hs_bars_t b = feed(HS_BARS_FRAMES, 1);
+	fill(0, 0, 0);  // fade to black / no signal
+	for (int i = 0; i < 3 * HS_BARS_FRAMES; i++) hs_bars_update(&b, &F, frame, 1);
+	assert(b.v == 2);
+	fill(255, 0, 0);  // full-screen picture again
+	for (int i = 0; i < HS_BARS_FRAMES; i++) hs_bars_update(&b, &F, frame, 1);
+	assert(b.v == 0);
+}
+
+static void test_bars_capped(void) {
+	fill(0, 0, 0);
+	for (int c = 0; c < HS_GRID; c++) { cell(7, c, 255, 0, 0); cell(8, c, 255, 0, 0); }  // thin stripe in the middle
+	hs_bars_t b = feed(HS_BARS_FRAMES, 1);
+	assert(b.v == HS_BARS_MAX);
+}
+
 int main(void) {
 	test_solid_colour();
 	test_stock_layout_edges();
@@ -214,6 +282,12 @@ int main(void) {
 	test_smooth();
 	test_depth();
 	test_wire_order();
+	test_bars_letterbox_needs_steady_frames();
+	test_bars_map_skips_the_bars();
+	test_bars_pillarbox();
+	test_bars_only_one_side_is_not_a_bar();
+	test_bars_black_frame_keeps_state();
+	test_bars_capped();
 	puts("hdmisync_map: all tests passed");
 	return 0;
 }

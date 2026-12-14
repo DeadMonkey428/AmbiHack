@@ -41,6 +41,18 @@ int hs_layout_valid(const hs_layout_t *l);
 int hs_pixels(const hs_layout_t *l);
 // pixels written to rgb_out (3 bytes each, RGB), or -1 if frame_len != HS_FRAME_BYTES or the layout is invalid
 int hs_map(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame, int frame_len, uint8_t *rgb_out);
+// Black bars (letterbox / pillarbox). v: bar rows at top and bottom, h: bar columns left and right (0 = none).
+// A line is black when every channel of every cell is below HS_BARS_LEVEL; bars must be on both opposite sides;
+// a change needs HS_BARS_FRAMES frames in a row (as in the stock BK app); all-black frames change nothing.
+#define HS_BARS_LEVEL 30
+#define HS_BARS_FRAMES 20
+#define HS_BARS_MAX 4
+typedef struct { uint8_t v, h; uint8_t cand_v, cand_h, n; } hs_bars_t;
+void hs_bars_update(hs_bars_t *b, const hs_format_t *f, const uint8_t *frame, int depth);
+// hs_map that samples inside the bars: edges move in past them and the side ranges shrink to the picture.
+// b == NULL: same as hs_map.
+int hs_map_bars(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame, int frame_len, const hs_bars_t *b,
+		uint8_t *rgb_out);
 // RGB pixels -> bytes on the wire in each section's colour order (hs_pixels(l) * 3 bytes)
 void hs_wire(const hs_layout_t *l, const uint8_t *rgb, uint8_t *wire);
 // state += (in - state) / k per byte; k <= 1 copies

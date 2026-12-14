@@ -93,6 +93,7 @@ box-shadow:0 10px 30px #0008;transition:transform .2s;white-space:nowrap;max-wid
 	<div class=group>
 		<h2>Picture</h2>
 		<label class=switch><input type=checkbox id=on> Light follows the picture</label>
+		<label class=switch><input type=checkbox id=bars> Skip black bars (films in 21:9, 4:3 shows)</label>
 		<div class=slider><span>Brightness</span><output id=o_bright></output><input type=range id=bright min=0 max=255></div>
 		<div class=slider><span>Smoothing</span><output id=o_smooth></output><input type=range id=smooth min=1 max=20></div>
 		<div class=pair>
@@ -153,7 +154,7 @@ box-shadow:0 10px 30px #0008;transition:transform .2s;white-space:nowrap;max-wid
 <script>
 const SIDES = ['Left', 'Top', 'Right', 'Bottom', 'Off'], ORDERS = ['RGB', 'RBG', 'GRB', 'GBR', 'BRG', 'BGR'];
 const TYPES = [['WS2811, box strip', [308, 923, 923, 308]], ['WS2812B', [400, 850, 800, 450]], ['Custom timing']];
-const F = ['depth', 'bright', 'smooth', 'timeout_ms', 't0h', 't0l', 't1h', 't1l'], T = F.slice(4);
+const B = ['on', 'bars'], F = ['depth', 'bright', 'smooth', 'timeout_ms', 't0h', 't0l', 't1h', 't1l'], T = F.slice(4);
 const $ = id => document.getElementById(id);
 const cv = $('cv'), g = cv.getContext('2d'), M = 70, W = cv.width - 2 * M, H = cv.height - 2 * M;
 let c, pts = [], timer, last;
@@ -170,7 +171,7 @@ function rows() {
 function outs() { $('o_bright').textContent = Math.round(c.bright / 2.55) + ' %'; $('o_smooth').textContent = c.smooth; }
 function render() {
 	F.forEach(f => $(f).value = c[f]);
-	$('on').checked = c.on; outs();
+	B.forEach(k => $(k).checked = c[k]); outs();
 	const t = TYPES.findIndex(x => x[1] && x[1].every((v, i) => v == c[T[i]]));
 	$('type').innerHTML = opts(TYPES.map(x => x[0]), t < 0 ? 2 : t);
 	$('wifi').textContent = 'Now: ' + c.wifi;
@@ -198,16 +199,16 @@ function bar(text, err) { $('msg').textContent = text; $('bar').className = 'sho
 function changed() { geo(); outs(); clearTimeout(timer); timer = setTimeout(() => post(0), 250); }
 $('secs').addEventListener('input', e => { const d = e.target.dataset; if (d.i) { c.sec[d.i][d.k] = +e.target.value; changed(); } });
 F.forEach(f => $(f).addEventListener('input', e => { c[f] = +e.target.value; changed(); }));
-$('on').onchange = e => { c.on = e.target.checked ? 1 : 0; changed(); };
+B.forEach(k => $(k).onchange = e => { c[k] = e.target.checked ? 1 : 0; changed(); });
 function setType() { const p = TYPES[$('type').value][1]; if (p) { T.forEach((f, i) => c[f] = p[i]); render(); changed(); } }
 function mv(i, d) { const j = i + d; if (j < 0 || j >= c.sec.length) return; [c.sec[i], c.sec[j]] = [c.sec[j], c.sec[i]]; rows(); changed(); }
 function del(i) { c.sec.splice(i, 1); rows(); changed(); }
 function addSec() { const l = c.sec[c.sec.length - 1]; c.sec.push([10, 3, 0, 100, l ? l[4] : 4]); rows(); changed(); }
 
-function settings() { const s = { on: c.on, sec: c.sec }; F.forEach(f => s[f] = c[f]); return s; }
+function settings() { const s = { sec: c.sec }; B.concat(F).forEach(f => s[f] = c[f]); return s; }
 async function post(save) {
 	const b = new URLSearchParams(), s = settings();
-	F.forEach(f => b.append(f, s[f])); b.append('on', s.on); b.append('sec', s.sec.map(x => x.join(',')).join(';'));
+	B.concat(F).forEach(f => s[f] != null && b.append(f, s[f])); b.append('sec', s.sec.map(x => x.join(',')).join(';'));
 	if (save) b.append('save', 1);
 	try {
 		const r = await fetch('/api/cfg', { method: 'POST', body: b });

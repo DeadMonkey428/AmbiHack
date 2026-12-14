@@ -113,7 +113,8 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - The 768-byte frame is checked only for "all zero" (memcmp against a zeroed buffer) to tell picture / no picture.
 - The aspect ratio ("frame size change to 16:9 / 4:3 / 21:9", app 0x59c58) is worked out by the BK itself from the
   picture: black bars are detected with a level threshold of 30 and a change needs about 20 frames in a row.
-  It does not come from the 0x7E packets. This is a feature we could copy (skip black bars when sampling the edges).
+  It does not come from the 0x7E packets. Firmware v2 copies it (`hs_bars_update` / `hs_map_bars`): bars must be on both
+  opposite sides, at most 4 cells, and all-black frames change nothing.
 
 ## Open
 - The 0x7E packets: the payload meaning is still unknown (see below). Next step: collect all distinct packets while

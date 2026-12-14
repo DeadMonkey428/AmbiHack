@@ -51,20 +51,57 @@ static void sample(const hs_format_t *f, const uint8_t *frame, int side, int lo,
 }
 
 int hs_map(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame, int frame_len, uint8_t *rgb_out) {
+	return hs_map_bars(l, f, frame, frame_len, NULL, rgb_out);
+}
+
+int hs_map_bars(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame, int frame_len, const hs_bars_t *b,
+		uint8_t *rgb_out) {
 	int n = 0;
 	if (frame_len != HS_FRAME_BYTES || hs_layout_valid(l) != 0) return -1;
+	int v = b ? b->v : 0, h = b ? b->h : 0;
 	for (int i = 0; i < l->nsec; i++) {
 		const hs_section_t *s = &l->sec[i];
 		uint8_t *o = rgb_out + 3 * n;
 		if (s->side == HS_DARK) memset(o, 0, 3u * s->count);
 		else {
-			int rev = s->from > s->to;
-			int lo = (rev ? s->to : s->from) * HS_GRID, hi = (rev ? s->from : s->to) * HS_GRID;
-			sample(f, frame, s->side, lo, hi, rev, l->depth, s->count, o);
+			int vert = s->side == HS_SIDE_L || s->side == HS_SIDE_R;
+			int in = vert ? h : v, trim = vert ? v : h;  // in: past the bars on this edge; trim: bars at the ends
+			int rev = s->from > s->to, span = HS_GRID - 2 * trim;
+			int lo = trim * CELL + (rev ? s->to : s->from) * span, hi = trim * CELL + (rev ? s->from : s->to) * span;
+			sample(f, frame, s->side, lo, hi, rev, in > l->depth ? in : l->depth, s->count, o);
 		}
 		n += s->count;
 	}
 	return n;
+}
+
+// line k from an edge: rows for T/B, columns for L/R; cells within depth of the line's own ends are skipped (junk)
+static int line_black(const hs_format_t *f, const uint8_t *frame, int side, int k, int depth) {
+	for (int i = depth; i < HS_GRID - depth; i++) {
+		const uint8_t *px = edge_cell(f, frame, side, k, i);
+		if (px[0] >= HS_BARS_LEVEL || px[1] >= HS_BARS_LEVEL || px[2] >= HS_BARS_LEVEL) return 0;
+	}
+	return 1;
+}
+
+// first picture line from an edge, 0 if none of the lines from depth on is black
+static int bar(const hs_format_t *f, const uint8_t *frame, int side, int depth) {
+	int k = depth;
+	while (k < HS_BARS_MAX && line_black(f, frame, side, k, depth)) k++;
+	return k > depth ? k : 0;
+}
+
+void hs_bars_update(hs_bars_t *b, const hs_format_t *f, const uint8_t *frame, int depth) {
+	int lit = 0;
+	for (int i = 0; i < HS_FRAME_BYTES && !lit; i++) lit = frame[i] >= HS_BARS_LEVEL;
+	if (!lit) return;  // fade to black or no signal: tells nothing about the bars
+	int t = bar(f, frame, HS_SIDE_T, depth), bo = bar(f, frame, HS_SIDE_B, depth);
+	int le = bar(f, frame, HS_SIDE_L, depth), r = bar(f, frame, HS_SIDE_R, depth);
+	uint8_t v = (uint8_t)(t < bo ? t : bo), h = (uint8_t)(le < r ? le : r);
+	if (v == b->v && h == b->h) b->n = 0;
+	else if (b->n && v == b->cand_v && h == b->cand_h) {
+		if (++b->n >= HS_BARS_FRAMES) { b->v = v; b->h = h; b->n = 0; }
+	} else { b->cand_v = v; b->cand_h = h; b->n = 1; }
 }
 
 void hs_wire(const hs_layout_t *l, const uint8_t *rgb, uint8_t *wire) {

@@ -38,6 +38,7 @@ struct Settings {
 	uint8_t smooth, bright, on;
 	uint16_t timeout_ms;
 	uint16_t t0h, t0l, t1h, t1l;  // WS2811 bit timing in ns
+	uint8_t bars;                 // skip black bars (letterbox / pillarbox)
 };
 static const Settings DEFAULTS = {
 	// stock 65" strip: left bottom->top, top left->right, right top->bottom, byte order B R G (measured);
@@ -45,6 +46,7 @@ static const Settings DEFAULTS = {
 	{3, 1, {{7, HS_SIDE_L, 100, 0, HS_BRG}, {14, HS_SIDE_T, 0, 100, HS_BRG}, {7, HS_SIDE_R, 0, 100, HS_BRG}}},
 	3, 255, 1, 2000,
 	308, 923, 923, 308,  // stock BK timing: UART2 6.5 Mbaud, 6N1, bit1=0x20 bit0=0x3E (docs/findings.md)
+	1,
 };
 static Settings cfg;
 static Preferences prefs;
@@ -56,6 +58,7 @@ static bool g_ap;
 // ---- receive ----------------------------------------------------------------------------------
 static WORD_ALIGNED_ATTR uint8_t rxbuf[2][RX_BUF];
 static uint8_t g_frame[HS_FRAME_BYTES];
+static hs_bars_t g_bars;  // black bars seen in the picture, loop task only
 static uint32_t g_frameMs, g_frameSeq;
 static uint32_t g_ok, g_dropped, g_lastDropLen;  // written by rxTask only; readers only print them
 static uint8_t g_lastDrop[32];                    // head of the last non-frame packet (what are the 15-byte packets?)
@@ -220,7 +223,8 @@ static void outputStep() {
 	}
 	if (seq == lastSeq) return;
 	lastSeq = seq;
-	int n = hs_map(&cfg.layout, &HS_FORMAT_DEFAULT, frame, HS_FRAME_BYTES, pix);
+	hs_bars_update(&g_bars, &HS_FORMAT_DEFAULT, frame, cfg.layout.depth);
+	int n = hs_map_bars(&cfg.layout, &HS_FORMAT_DEFAULT, frame, HS_FRAME_BYTES, cfg.bars ? &g_bars : NULL, pix);
 	if (n < 0) return;
 	hs_smooth(g_state, pix, n * 3, cfg.smooth);
 	ledShow();
@@ -404,7 +408,7 @@ static String statusLine() {
 	static uint8_t f[HS_FRAME_BYTES];
 	uint32_t seq = getFrame(f, &ms);
 	return String("frames ok ") + g_ok + ", dropped " + g_dropped + " (last dropped length " + g_lastDropLen + "), last frame " +
-		(seq ? String(millis() - ms) + " ms ago" : String("never")) + ", output " + (cfg.on ? "on" : "off") + ", wifi " + wifiText();
+		(seq ? String(millis() - ms) + " ms ago" : String("never")) + ", output " + (cfg.on ? "on" : "off") + ", black bars " + g_bars.v + " rows / " + g_bars.h + " columns" + ", wifi " + wifiText();
 }
 
 // every page asks for the password when one is set (user "ambihack")
@@ -416,7 +420,7 @@ static bool authed() {
 
 static void apiCfgGet() {
 	const hs_layout_t &l = cfg.layout;
-	String h = String("{\"depth\":") + l.depth + ",\"on\":" + cfg.on + ",\"bright\":" + cfg.bright + ",\"smooth\":" + cfg.smooth +
+	String h = String("{\"depth\":") + l.depth + ",\"on\":" + cfg.on + ",\"bars\":" + cfg.bars + ",\"bright\":" + cfg.bright + ",\"smooth\":" + cfg.smooth +
 		",\"timeout_ms\":" + cfg.timeout_ms + ",\"t0h\":" + cfg.t0h + ",\"t0l\":" + cfg.t0l + ",\"t1h\":" + cfg.t1h + ",\"t1l\":" + cfg.t1l +
 		",\"sec\":[";
 	for (int i = 0; i < l.nsec; i++) {
@@ -450,6 +454,7 @@ static void apiCfgPost() {
 	}
 	n.layout.depth = arg("depth", 0, 7, cfg.layout.depth);
 	n.on = arg("on", 0, 1, cfg.on);
+	n.bars = arg("bars", 0, 1, cfg.bars);
 	n.bright = arg("bright", 0, 255, cfg.bright);
 	n.smooth = arg("smooth", 1, 20, cfg.smooth);
 	n.timeout_ms = arg("timeout_ms", 100, 60000, cfg.timeout_ms);
