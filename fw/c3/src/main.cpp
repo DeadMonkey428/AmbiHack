@@ -546,17 +546,19 @@ static void route(const char *path, HTTPMethod m, void (*fn)()) {
 	web.on(path, m, [fn]() { if (authed()) fn(); });
 }
 
+static String g_ssid, g_pass;  // home network, empty = none set up yet
+
 static void wifiInit() {
-	String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", "");
-	if (ssid.length()) {
+	g_ssid = prefs.getString("ssid", ""); g_pass = prefs.getString("pass", "");
+	if (g_ssid.length()) {
 		WiFi.mode(WIFI_STA);
-		WiFi.begin(ssid.c_str(), pass.c_str());
+		WiFi.begin(g_ssid.c_str(), g_pass.c_str());
 		for (int i = 0; i < 150 && WiFi.status() != WL_CONNECTED; i++) delay(100);
 	}
-	if (WiFi.status() != WL_CONNECTED) {  // ponytail: no retry in AP mode; a restart tries the stored network again
+	if (WiFi.status() != WL_CONNECTED) {  // setup AP; with a home network stored, wifiStep keeps trying it alongside
 		char name[24];
 		snprintf(name, sizeof name, "AmbiHack-%04X", (uint16_t)(ESP.getEfuseMac() >> 32));
-		WiFi.mode(WIFI_AP);
+		WiFi.mode(g_ssid.length() ? WIFI_AP_STA : WIFI_AP);
 		WiFi.softAP(name, g_pw.length() >= 8 ? g_pw.c_str() : nullptr);
 		g_ap = dns.start(53, "*", WiFi.softAPIP());
 	}
@@ -579,6 +581,29 @@ static void wifiInit() {
 		web.send(302, "text/plain", "");
 	});
 	web.begin();
+}
+
+// Home network missing at boot (power cut, router slower than us): retry every 30 s; once it is up the setup AP goes
+// away and MQTT starts. Each try scans the channels for a few seconds, which can stall the setup page briefly.
+static void wifiStep() {
+	static uint32_t last;
+	static bool was = WiFi.status() == WL_CONNECTED;
+	bool up = WiFi.status() == WL_CONNECTED;
+	if (up && !was) {
+		Serial.println("wifi: connected to " + g_ssid + " " + WiFi.localIP().toString());
+		if (g_ap) {
+			dns.stop();
+			g_ap = false;
+			WiFi.softAPdisconnect(true);
+			WiFi.mode(WIFI_STA);
+		}
+		if (!g_mqtt) mqttStart();  // was skipped without a network; once running, esp-mqtt reconnects by itself
+	}
+	was = up;
+	if (!up && g_ssid.length() && millis() - last >= 30000) {
+		last = millis();
+		WiFi.begin(g_ssid.c_str(), g_pass.c_str());
+	}
 }
 
 // ---- serial -------------------------------------------------------------------------------------
@@ -654,6 +679,7 @@ void loop() {
 	outputStep();
 	web.handleClient();
 	if (g_ap) dns.processNextRequest();
+	wifiStep();
 	mqttStep();
 	serialStep();
 	delay(1);

@@ -103,6 +103,8 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
   Home Assistant restart: the Mosquitto add-on checks HA-user logins through the Supervisor, which
   could not reach the still-starting Core ("Home Assistant not running, checking cache") and refused the login; the
   integration then waits for re-authentication. An add-on login avoids that path.
+- Home network missing at boot: the setup AP comes up and the stored network is retried every 30 s; once it
+  connects the AP goes away and MQTT starts (on-device check with a phone hotspot still open).
 
 ## 0x7E packets and the stock BK firmware (dump analysis, 2026-12-14)
 - Checksum: CRC-16/XMODEM (poly 0x1021, init 0, no reflection) over bytes 1..11, stored big-endian in bytes 12..13.
@@ -120,6 +122,4 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - The 0x7E packets: the payload meaning is still unknown (see below). Next step: collect all distinct packets while
   changing the source (no signal, resolutions, HDR, other inputs).
 - Powering the ESP32 from pad 14: is the box's 3.3 V regulator strong enough for Wi-Fi peaks?
-- Wi-Fi: if the home network is missing at boot, the box stays in setup AP mode until the next restart
-  (needs a background retry before permanent use).
 - Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the ESP32.
