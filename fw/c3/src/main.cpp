@@ -204,6 +204,14 @@ static void testPattern() {
 		}
 }
 
+// a picture = a recent frame that is not all zero: with the TV off or no HDMI signal the box still sends about one
+// all-zero frame per second (the stock BK app tests the same way); waiting for the smoothing there took about a minute
+static bool picture(const uint8_t *f, uint32_t seq, uint32_t ms) {
+	if (!seq || millis() - ms > cfg.timeout_ms) return false;
+	for (int i = 0; i < HS_FRAME_BYTES; i++) if (f[i]) return true;
+	return false;
+}
+
 static void outputStep() {
 	static uint8_t frame[HS_FRAME_BYTES], pix[HS_MAX_PIXELS * 3];
 	static uint32_t lastSeq, lastTest;
@@ -216,8 +224,7 @@ static void outputStep() {
 		return;
 	}
 	uint32_t ms, seq = getFrame(frame, &ms);
-	bool live = seq != 0 && millis() - ms <= cfg.timeout_ms;
-	if (!cfg.on || !live) {
+	if (!cfg.on || !picture(frame, seq, ms)) {
 		if (!g_dark) ledBlack();
 		return;
 	}
@@ -374,7 +381,7 @@ static void mqttStep() {
 		uint32_t ms, ok = g_ok;
 		static uint8_t f[HS_FRAME_BYTES];
 		uint32_t seq = getFrame(f, &ms);
-		bool live = seq && millis() - ms <= cfg.timeout_ms;
+		bool live = picture(f, seq, ms);
 		float fps = (ok - lastOk) * 1000.0f / (millis() - lastSensor);
 		lastOk = ok;
 		lastSensor = millis();
