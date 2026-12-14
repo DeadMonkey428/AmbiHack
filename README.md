@@ -68,24 +68,36 @@ sh fw/test.sh
 ## Setup
 
 1. On first start, or when it cannot join a network, the ESP32 opens an access point `AmbiHack-XXXX`.
-   **This access point has no password.**
+   It is open until you set a password (see below).
 2. Connect to it, open `http://192.168.4.1`, and enter your Wi-Fi.
 3. After the restart, open `http://ambihack.local` or the IP address your router gave the device.
 
-The web page sets:
-- **Layout:** LEDs (segments) per side, the bottom corners and gap, direction, and insets at each end of a side.
+The web page has:
+- **Live preview:** the picture from the box with every strip pixel drawn around it in its current colour.
+  Click a pixel to light it on the strip.
+- **Strip sections:** the strip is a chain of sections, in order from the data input. Each section has a pixel count,
+  a screen side (or "dark" for a piece that stays off), where it starts and ends on that side in %, and its colour
+  order. This covers extended strips, a different strip appended, any start point and either direction.
+  Up to 12 sections and 300 pixels.
 - **Depth:** how many cells in from the screen edge to sample. The default is 1, because the box sends junk in the outermost column.
-- **Picture:** brightness, smoothing, and the timeout after which the strip turns dark without a signal.
-- **Timing:** WS2811 timing. The stock box uses 308/923 ns.
+- **Output:** brightness, smoothing, and the timeout after which the strip turns dark without a signal.
+- **LED type:** WS2811 (box strip, 308/923 ns), WS2812B or custom timing. One data line, so one timing for the whole chain.
+- **Test patterns:** fill colour, running dot, section ends (first pixel green, last red). They stop after 15 s.
+- **Backup:** export and import the settings as a JSON file.
+- **Password:** protects the page (user `ambihack`) and the setup access point. Serial `pw off` removes it.
+- **Firmware update** (OTA).
 
-The same page shows the last received frame. It also takes firmware updates (OTA).
+Changes apply at once; **Save** keeps them after a restart.
+
+An appended strip runs from the box's power supply: it needs the same voltage, and the supply must deliver the extra current.
 
 ### Serial commands (115200 baud)
 
 | Command | Does |
 |---|---|
 | `dump` | prints the last frame as a 16 x 16 grid |
-| `fill RRGGBB` / `fill off` | sets the whole strip to one colour, for wiring checks |
+| `fill RRGGBB` / `fill off` | sets the whole strip to one colour for an hour, for wiring checks |
+| `pw off` | removes the page and access-point password |
 | `en 0` / `en 1` | sets the strip-enable pin LOW or HIGH |
 | `scan` | lists the Wi-Fi networks the board can hear |
 
