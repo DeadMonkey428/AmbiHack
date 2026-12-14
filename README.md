@@ -18,7 +18,7 @@ AmbiHack replaces the box's Tuya Wi-Fi module with an ESP32 so that:
 | GSV2002 | HDMI receiver/passthrough |
 | ESP32-D0WD (stays stock) | samples the picture and sends a 16 x 16 RGB thumbnail over SPI, about 10 frames/s |
 | Tuya CBU module (BK7231N) | Wi-Fi + cloud; turns the thumbnail into strip colours. **This is what AmbiHack replaces.** |
-| Strip | WS2811, 28 ICs of 3 LEDs (84 LEDs), GRB, driven through an inverting NOR gate |
+| Strip | WS2811, 28 ICs of 3 LEDs (84 LEDs), byte order B R G, driven through an inverting NOR gate |
 
 The full reverse-engineering notes are in [docs/findings.md](docs/findings.md): pin map, SPI frame format and WS2811 timing.
 

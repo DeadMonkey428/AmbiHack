@@ -1,5 +1,5 @@
 // AmbiHack: ESP32-C3 in place of the sync box's Tuya CBU.
-// SPI slave (one frame per CS low period) -> hs_map (layout) -> smoothing, brightness -> WS2811 over RMT (inverted, GRB).
+// SPI slave (one frame per CS low period) -> hs_map (layout) -> smoothing, brightness -> WS2811 over RMT (inverted, strip order BRG).
 // Settings on a small web page, stored in flash. Phase 0 helpers: status line and "dump" on USB serial, frame table on the web.
 #include <Arduino.h>
 #include <WiFi.h>
@@ -158,6 +158,8 @@ static void ledBlack() {
 }
 
 static int32_t g_fill = -1;  // serial "fill RRGGBB": whole strip one colour (wiring test); -1 = off
+// Strip byte order: wire byte k carries RGB channel WIRE[k]. Measured with "fill" on the stock strip: B, R, G.
+static const uint8_t WIRE[3] = {2, 0, 1};
 
 static void outputStep() {
 	static uint8_t frame[HS_FRAME_BYTES], seg[HS_MAX_SEGMENTS * 3], out[HS_MAX_SEGMENTS * 3];
@@ -165,9 +167,8 @@ static void outputStep() {
 	if (g_fill >= 0) {
 		if (millis() - lastFill < 100) return;
 		lastFill = millis();
-		for (int i = 0; i < HS_MAX_SEGMENTS; i++) {  // GRB
-			out[i * 3 + 0] = g_fill >> 8; out[i * 3 + 1] = g_fill >> 16; out[i * 3 + 2] = g_fill;
-		}
+		const uint8_t rgb[3] = {(uint8_t)(g_fill >> 16), (uint8_t)(g_fill >> 8), (uint8_t)g_fill};
+		for (int i = 0; i < HS_MAX_SEGMENTS * 3; i++) out[i] = rgb[WIRE[i % 3]];
 		ledSend(out, sizeof out);
 		g_dark = false;
 		return;
@@ -183,11 +184,8 @@ static void outputStep() {
 	int n = hs_map(&cfg.layout, &HS_FORMAT_DEFAULT, frame, HS_FRAME_BYTES, seg);
 	if (n < 0) return;
 	hs_smooth(g_state, seg, n * 3, cfg.smooth);
-	for (int i = 0; i < n; i++) {  // RGB -> GRB with brightness
-		out[i * 3 + 0] = g_state[i * 3 + 1] * cfg.bright / 255;
-		out[i * 3 + 1] = g_state[i * 3 + 0] * cfg.bright / 255;
-		out[i * 3 + 2] = g_state[i * 3 + 2] * cfg.bright / 255;
-	}
+	for (int i = 0; i < n * 3; i++)  // RGB -> strip order, with brightness
+		out[i] = g_state[i - i % 3 + WIRE[i % 3]] * cfg.bright / 255;
 	ledSend(out, n * 3);
 	g_dark = false;
 }

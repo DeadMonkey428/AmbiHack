@@ -64,7 +64,7 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 
 ### WS2811 output of the stock app
 - UART2 at **6 500 000 baud**, 6 data bits (`0x632ea0` at 0x5de5e), so one UART character = 8 slots of 153.8 ns = one WS2811 bit (1.23 µs).
-- Encoder at 0x5db20: per byte MSB first, bit 1 → `0x20`, bit 0 → `0x3E`; bytes go out in the order the lighting code stores them (GRB).
+- Encoder at 0x5db20: per byte MSB first, bit 1 → `0x20`, bit 0 → `0x3E`; bytes go out in the order the lighting code stores them. Measured with the ESP32 replacement: the stock strip takes **B, R, G** per IC.
 - After the NOR inverter this gives **T0H 308 ns / T0L 923 ns, T1H 923 ns / T1L 308 ns**. The idle UART line is high, so the strip line idles low.
 - `uart_lumina_init(n, bpp)` caps the strip at 300 LEDs; the buffer is n × bpp × 8 bytes.
 
