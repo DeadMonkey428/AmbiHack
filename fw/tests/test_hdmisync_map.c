@@ -161,6 +161,15 @@ static void test_smooth(void) {
 	s = 0; in = 100;
 	hs_smooth(&s, &in, 1, 1);
 	assert(s == 100);
+	// fading to black must reach 0 (and back up to the target), for any smoothing 1..20
+	for (int k = 1; k <= 20; k++) {
+		s = 255; in = 0;
+		for (int i = 0; i < 300; i++) hs_smooth(&s, &in, 1, k);
+		assert(s == 0);
+		in = 255;
+		for (int i = 0; i < 300; i++) hs_smooth(&s, &in, 1, k);
+		assert(s == 255);
+	}
 }
 
 // depth = cells in from the screen edge: the box's ESP32 sends junk in column 15 and a dim column 0

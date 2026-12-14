@@ -120,7 +120,8 @@ void hs_smooth(uint8_t *state, const uint8_t *in, int bytes, int k) {
 			state[i] = in[i];
 			continue;
 		}
-		int d = in[i] - state[i];
-		state[i] = (uint8_t)(state[i] + (d > 0 ? d + k / 2 : d - k / 2) / k);
+		int d = in[i] - state[i], step = (d > 0 ? d + k / 2 : d - k / 2) / k;
+		if (!step && d) step = d > 0 ? 1 : -1;  // else a rest below k/2 never fades: LEDs stay faintly lit on black
+		state[i] = (uint8_t)(state[i] + step);
 	}
 }
