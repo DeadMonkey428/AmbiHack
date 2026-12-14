@@ -64,6 +64,42 @@ static uint32_t g_ok, g_dropped, g_lastDropLen;  // written by rxTask only; read
 static uint8_t g_lastDrop[32];                    // head of the last non-frame packet (what are the 15-byte packets?)
 static portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 
+// non-frame packets (the 0x7E ones, meaning unknown; docs/findings.md): distinct ones with counts, and a log of changes
+// ponytail: fixed tables, the first 16 distinct packets only; enough to see what the box sends
+#define PK_BYTES 24
+struct Pkt { uint8_t len, lit, b[PK_BYTES]; uint32_t n, ms; };  // lit: the last frame before it had a picture
+static Pkt g_pkDistinct[16], g_pkLog[32];
+static uint8_t g_pkNd, g_pkLogHead;
+static uint32_t g_pkLogN;
+static bool g_frameLit;  // rxTask only
+
+// same kind of packet: 0x7E packets carry a counter in bytes 1..7 (+1 every 3 s) and a CRC in 12..13, so compare 8..11
+static bool pkSame(const Pkt &a, const Pkt &b) {
+	if (a.len != b.len) return false;
+	if (a.len >= 15 && a.b[0] == 0x7E) return !memcmp(a.b + 8, b.b + 8, 4);
+	return !memcmp(a.b, b.b, a.len);
+}
+
+static void pkRecord(const uint8_t *b, int len, uint32_t now) {
+	Pkt p = {};
+	p.len = len < PK_BYTES ? len : PK_BYTES;
+	p.lit = g_frameLit;
+	memcpy(p.b, b, p.len);
+	p.ms = now;
+	portENTER_CRITICAL(&g_mux);
+	int i = 0;
+	while (i < g_pkNd && !pkSame(g_pkDistinct[i], p)) i++;
+	if (i < g_pkNd) { uint32_t n = g_pkDistinct[i].n; g_pkDistinct[i] = p; g_pkDistinct[i].n = n + 1; }  // keeps the latest
+	else if (g_pkNd < 16) { g_pkDistinct[g_pkNd] = p; g_pkDistinct[g_pkNd++].n = 1; }
+	const Pkt &prev = g_pkLog[(g_pkLogHead + 31) % 32];
+	if (!g_pkLogN || !pkSame(prev, p) || prev.lit != p.lit) {
+		g_pkLog[g_pkLogHead] = p;
+		g_pkLogHead = (g_pkLogHead + 1) % 32;
+		g_pkLogN++;
+	}
+	portEXIT_CRITICAL(&g_mux);
+}
+
 static void rxTask(void *) {
 	static spi_slave_transaction_t t[2];
 	for (int i = 0; i < 2; i++) {
@@ -83,10 +119,13 @@ static void rxTask(void *) {
 			g_frameSeq++;
 			portEXIT_CRITICAL(&g_mux);
 			g_ok++;
+			g_frameLit = false;
+			for (int i = 0; i < HS_FRAME_BYTES && !g_frameLit; i++) g_frameLit = ((const uint8_t *)r->rx_buffer)[i];
 		} else {
 			g_dropped++;
 			g_lastDropLen = len;
 			memcpy(g_lastDrop, r->rx_buffer, len < 32 ? len : 32);
+			pkRecord((const uint8_t *)r->rx_buffer, len, millis());
 		}
 		r->length = RX_BUF * 8;
 		spi_slave_queue_trans(SPI2_HOST, r, portMAX_DELAY);
@@ -248,6 +287,14 @@ static void loadSettings() {
 
 static void saveSettings() { prefs.putBytes(CFG_KEY, &cfg, sizeof cfg); }
 
+// HA brightness sliders send dozens of commands: store once 5 s after the last change (flash wear, and a flash write
+// stalls the loop)
+static uint32_t g_saveAt;  // 0 = nothing pending
+static void saveLater() { g_saveAt = millis() | 1; }
+static void saveStep() {
+	if (g_saveAt && millis() - g_saveAt >= 5000) { g_saveAt = 0; saveSettings(); }
+}
+
 // ---- Home Assistant over MQTT (discovery: the box shows up as device "AmbiHack") -------------------
 // Light "AmbiHack": on = HDMI sync, brightness, effects Solid colour / Running dot. Sensors: signal, frame rate, Wi-Fi.
 #define HA_FOREVER (20UL * 24 * 3600)  // effects from HA run until changed (startTest takes seconds; < 24.8 days)
@@ -353,7 +400,7 @@ static void haCommand(const char *json) {
 			cfg.on = 1;
 		}
 	}
-	if (memcmp(&before, &cfg, sizeof cfg) != 0) saveSettings();  // on/off and brightness survive a restart
+	if (memcmp(&before, &cfg, sizeof cfg) != 0) saveLater();  // on/off and brightness survive a restart
 }
 
 static void mqttStep() {
@@ -375,8 +422,12 @@ static void mqttStep() {
 		portEXIT_CRITICAL(&g_cmdMux);
 		haCommand(cmd);
 	}
-	String s = haLightState();
-	if (s != lastState) { mqttPub(g_base + "/light", s, true); lastState = s; }
+	static uint32_t lastLight;
+	if (millis() - lastLight >= 200) {  // building the state String every loop pass would churn the heap
+		lastLight = millis();
+		String s = haLightState();
+		if (s != lastState) { mqttPub(g_base + "/light", s, true); lastState = s; }
+	}
 	if (millis() - lastSensor >= 10000) {
 		uint32_t ms, ok = g_ok;
 		static uint8_t f[HS_FRAME_BYTES];
@@ -418,8 +469,19 @@ static String statusLine() {
 		(seq ? String(millis() - ms) + " ms ago" : String("never")) + ", output " + (cfg.on ? "on" : "off") + ", black bars " + g_bars.v + " rows / " + g_bars.h + " columns" + ", wifi " + wifiText();
 }
 
+// A POST from another site's page (a form posting to http://<box>/update, with or without cached login) carries that
+// site's Origin: refuse it. Our own page and curl send our Host or no Origin.
+// ponytail: no Host allow-list, so DNS rebinding is not covered; add one if the box ever faces untrusted networks
+static bool sameOrigin() {
+	String o = web.header("Origin");
+	if (web.method() == HTTP_GET || !o.length() || o == "http://" + web.hostHeader()) return true;
+	web.send(403, "text/plain", "Refused: request from another site.");
+	return false;
+}
+
 // every page asks for the password when one is set (user "ambihack")
 static bool authed() {
+	if (!sameOrigin()) return false;
 	if (!g_pw.length() || web.authenticate("ambihack", g_pw.c_str())) return true;
 	web.requestAuthentication(BASIC_AUTH, "AmbiHack");
 	return false;
@@ -495,6 +557,31 @@ static void apiLive() {
 	web.sendContent((const char *)b, HS_FRAME_BYTES + n);
 }
 
+// GET /api/packets: what the box sends besides frames. Times are seconds before now.
+static void apiPackets() {
+	static Pkt d[16], l[32];
+	portENTER_CRITICAL(&g_mux);
+	uint8_t nd = g_pkNd, head = g_pkLogHead;
+	uint32_t nlog = g_pkLogN;
+	memcpy(d, g_pkDistinct, sizeof d);
+	memcpy(l, g_pkLog, sizeof l);
+	portEXIT_CRITICAL(&g_mux);
+	uint32_t now = millis();
+	auto hex = [](const Pkt &p) {
+		String h;
+		for (int i = 0; i < p.len; i++) { char x[4]; snprintf(x, sizeof x, "%02X ", p.b[i]); h += x; }
+		return h;
+	};
+	String o = "distinct packets (count, last seen s ago, bytes):\n";
+	for (int i = 0; i < nd; i++) o += String(d[i].n) + "\t" + String((now - d[i].ms) / 1000.0f, 1) + "\t" + hex(d[i]) + "\n";
+	o += "\nchanges, oldest first (s ago, picture before it, bytes):\n";
+	for (uint32_t k = nlog < 32 ? 0 : nlog - 32; k < nlog; k++) {
+		const Pkt &p = l[(head + 32 - (nlog - k)) % 32];
+		o += String((now - p.ms) / 1000.0f, 1) + "\t" + (p.lit ? "picture" : "black") + "\t" + hex(p) + "\n";
+	}
+	web.send(200, "text/plain", o);
+}
+
 static void apiTest() {
 	String m = web.arg("mode");
 	uint8_t mode = m == "fill" ? T_FILL : m == "pixel" ? T_PIXEL : m == "chase" ? T_CHASE : m == "ends" ? T_ENDS : T_NONE;
@@ -533,7 +620,8 @@ static bool g_upload;  // this upload passed the password check
 
 static void pageUpdateDone() {
 	if (!authed()) return;
-	bool ok = g_upload && !Update.hasError();
+	bool ok = g_upload && Update.isFinished() && !Update.hasError();
+	g_upload = false;
 	web.send(200, "text/plain", ok ? "Update ok, restarting." : "Update failed.");
 	delay(500);
 	if (ok) ESP.restart();
@@ -542,11 +630,14 @@ static void pageUpdateDone() {
 static void pageUpdateChunk() {
 	HTTPUpload &u = web.upload();
 	if (u.status == UPLOAD_FILE_START) {
-		g_upload = !g_pw.length() || web.authenticate("ambihack", g_pw.c_str());
-		if (g_upload) Update.begin(UPDATE_SIZE_UNKNOWN);
+		String o = web.header("Origin");
+		g_upload = (!o.length() || o == "http://" + web.hostHeader()) && (!g_pw.length() || web.authenticate("ambihack", g_pw.c_str()));
+		if (Update.isRunning()) Update.abort();  // an earlier upload cut off by weak Wi-Fi
+		if (g_upload) g_upload = Update.begin(UPDATE_SIZE_UNKNOWN);
 	} else if (!g_upload) return;
 	else if (u.status == UPLOAD_FILE_WRITE) Update.write(u.buf, u.currentSize);
 	else if (u.status == UPLOAD_FILE_END) Update.end(true);
+	else if (u.status == UPLOAD_FILE_ABORTED) { Update.abort(); g_upload = false; }
 }
 
 static void route(const char *path, HTTPMethod m, void (*fn)()) {
@@ -577,6 +668,7 @@ static void wifiInit() {
 	route("/api/cfg", HTTP_GET, apiCfgGet);
 	route("/api/cfg", HTTP_POST, apiCfgPost);
 	route("/api/live", HTTP_GET, apiLive);
+	route("/api/packets", HTTP_GET, apiPackets);
 	route("/api/test", HTTP_POST, apiTest);
 	route("/api/pw", HTTP_POST, apiPw);
 	route("/api/mqtt", HTTP_POST, apiMqtt);
@@ -587,6 +679,8 @@ static void wifiInit() {
 		web.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/");
 		web.send(302, "text/plain", "");
 	});
+	static const char *hdrs[] = {"Origin"};
+	web.collectHeaders(hdrs, 1);
 	web.begin();
 }
 
@@ -607,7 +701,11 @@ static void wifiStep() {
 		if (!g_mqtt) mqttStart();  // was skipped without a network; once running, esp-mqtt reconnects by itself
 	}
 	was = up;
-	if (!up && g_ssid.length() && millis() - last >= 30000) {
+	// in normal mode the core reconnects by itself, and begin() would cut off a slow handshake (weak signal): only a
+	// safety net every 5 min there
+	static uint32_t downSince;
+	if (up || !g_ssid.length()) { downSince = millis(); return; }
+	if (millis() - last >= (g_ap ? 30000u : 300000u) && (g_ap || millis() - downSince >= 300000)) {
 		last = millis();
 		WiFi.begin(g_ssid.c_str(), g_pass.c_str());
 	}
@@ -667,6 +765,9 @@ static void serialStep() {
 void setup() {
 	Serial.begin(115200);
 	Serial.setTimeout(50);
+#if ARDUINO_USB_MODE
+	Serial.setTxTimeoutMs(0);  // installed box: no USB host, the status print must not stall the strip
+#endif
 	prefs.begin("ambihack");
 	loadSettings();
 	ledInit();
@@ -688,6 +789,7 @@ void loop() {
 	if (g_ap) dns.processNextRequest();
 	wifiStep();
 	mqttStep();
+	saveStep();
 	serialStep();
 	delay(1);
 }

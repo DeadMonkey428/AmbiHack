@@ -109,6 +109,11 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 ## 0x7E packets and the stock BK firmware (dump analysis, 2026-12-14)
 - Checksum: CRC-16/XMODEM (poly 0x1021, init 0, no reflection) over bytes 1..11, stored big-endian in bytes 12..13.
   Checked on both captured packets (`...24 01 01 00 00` -> C0 36, `...34 01 02 00 00` -> 9D 3C).
+- Live log (`GET /api/packets`, 2026-12-14, TV off): one packet about every 3 s. Bytes 6..7 (probably 1..7) are a
+  counter, +1 per packet (0x0220 after about 27 min, so it counts from the box's start). Bytes 8..11 are the payload:
+  `01 01 00 00` with the TV off; `01 02 00 00` was seen earlier. Guess: byte 9 = HDMI state. To check with the TV on.
+- The 16-byte variant is the same packet when the CRC contains 0x7E: CRC 0x357E was sent as `35 14 81`, so 0x7E
+  inside a packet is escaped (only this one case seen so far).
 - The stock BK app does not use them. Its SPI receive loop (app at 0x5a0e4) first drains whatever is left in the
   SPI FIFO byte by byte and throws it away (log "Clear FIFO:%d", driver 0x18e58), then waits up to 500 ms for one
   768-byte DMA frame. It has no 0x1021 CRC table or constant and no compare against 0x7E in the SPI code.
