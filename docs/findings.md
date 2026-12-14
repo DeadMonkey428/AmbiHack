@@ -121,5 +121,5 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 ## Open
 - The 0x7E packets: the payload meaning is still unknown (see below). Next step: collect all distinct packets while
   changing the source (no signal, resolutions, HDR, other inputs).
-- Powering the ESP32 from pad 14: is the box's 3.3 V regulator strong enough for Wi-Fi peaks?
+- Powering the ESP32 from pad 14 (in use since 2026-12-14): regulator part and headroom for Wi-Fi peaks not checked.
 - Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the ESP32.

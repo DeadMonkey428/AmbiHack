@@ -101,9 +101,14 @@ With the Mosquitto add-on, prefer a login from the add-on's own *logins* list ov
 checks Home Assistant users through the Supervisor, and right after a Home Assistant restart that check can fail.
 The MQTT integration then stops and asks for re-authentication.
 
-## 6. Permanent install (open)
-Not done yet: powering the ESP32 from pad 14 instead of USB needs a check that the box's 3.3 V regulator can supply
-the extra ~100 to 300 mA (Wi-Fi peaks). Until then keep the ESP32 on its own USB supply, and follow rule 1 above.
+## 6. Permanent install
+The prototype now runs this way (2026-12-14): the ESP32 is powered from pad 14 (3.3 V from the box), all wires
+soldered, the ESP32 inside the case and the lid back on (it is the GSV2002's heatsink).
+- **Never plug USB into the ESP32 while it hangs on pad 14** (rule 2): update the firmware over the web page
+  (*Firmware update*) instead. For USB, unsolder pad 14 first.
+- Not verified yet: whether the box's 3.3 V regulator copes with the extra ~100 to 300 mA Wi-Fi peaks. Signs that
+  it does not: random restarts or Wi-Fi drops, mostly at full brightness. Then give the ESP32 its own 3.3 V regulator
+  from the 5 V input.
 
 ## Going back
 The stock firmware ran on the removed CBU. To restore it, fit a new CBU module and flash the backup (safety rule 4).
