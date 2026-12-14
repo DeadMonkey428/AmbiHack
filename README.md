@@ -1,8 +1,8 @@
 # AmbiHack (WIP)
 
-> 🚧 **Work in progress.** HDMI sync works on the bench: frames arrive, and the strip shows the picture's edge
-> colours with the stock 65" layout. Not yet done: other TV sizes tested, permanent install, install guide.
-> Things will change.
+> 🚧 **Work in progress.** The first box is converted and in daily use: HDMI sync, a custom strip layout, Home
+> Assistant and updates over Wi-Fi work. Still open: black-bar detection checked with real films, more TV sizes,
+> and whether the box's 3.3 V supply copes with the ESP32 long term. Things will change.
 
 Local, cloud-free firmware for the **Eurodomest / LSC "Smart HDMI Sync Box"** (Action 6204000100, 65" RGBIC set,
 board A4E32MGS02KR). The stock box only works through the Tuya app, and its LED layout is fixed for 65" TVs.
@@ -37,12 +37,14 @@ Remove the CBU module and solder an ESP32-S3 (or C3) board to its pads:
 | 8 | strip enable, LOW = on | 4 |
 | GND | ground | GND |
 
-MISO (pad 20) is not needed. Pad 14 is 3.3 V from the box.
+MISO (pad 20) is not needed. Pad 14 is 3.3 V from the box: the converted box runs the ESP32 from it. During
+bench work, use USB instead (see the safety rules).
 
 **Safety:**
 - Never have one side powered while the other is off and they are wired together. The GPIOs would back-feed the
   unpowered side. Power up the ESP32 (USB) first, then the box. Power down the box first, then unplug the ESP32.
-- Do not connect pad 14 (3.3 V) while the ESP32 is on USB.
+- Do not connect pad 14 (3.3 V) while the ESP32 is on USB. Once the ESP32 runs from pad 14, update it over
+  Wi-Fi only (see *Build and flash*).
 - The GSV2002 HDMI chip uses the lid (with its thermal pad) as its heatsink. With the case open it gets hot, so cool it
   during tests and refit the lid afterwards.
 - Back up the original firmware before you remove the module. The backup contains the device's Tuya keys:
@@ -60,7 +62,14 @@ pio run -d fw/c3 -e s3 -t upload --upload-port COMx    # ESP32-S3
 pio run -d fw/c3 -e c3 -t upload --upload-port COMx    # ESP32-C3
 ```
 
-Host tests for the LED-mapping library (needs Docker):
+Once the box is installed, update over Wi-Fi: build with `pio run -d fw/c3 -e s3`, then upload
+`fw/c3/.pio/build/s3/firmware.bin` under *Firmware update* on the web page, or:
+
+```sh
+curl -F "firmware=@fw/c3/.pio/build/s3/firmware.bin" http://<box-ip>/update   # add -u ambihack:<password> if set
+```
+
+Host tests for the LED-mapping and Home Assistant code (needs Docker):
 
 ```sh
 sh fw/test.sh
@@ -72,7 +81,9 @@ sh fw/test.sh
    It is open until you set a password (see below). If your Wi-Fi is only missing for a while (power cut, router
    still starting), the box keeps trying it every 30 s and the access point goes away once it is connected.
 2. Connect to it, open `http://192.168.4.1`, and enter your Wi-Fi.
-3. After the restart, open `http://ambihack.local` or the IP address your router gave the device.
+3. After the restart, open `http://ambihack.local` or the IP address your router gave the device (look it up in the
+   router's DHCP list if mDNS does not work on your network). Reserve that address in the router.
+4. Set a password: on the home network anyone can otherwise change the settings or upload firmware.
 
 The web page has:
 - **Live preview:** the picture from the box with every strip pixel drawn around it in its current colour.
@@ -82,7 +93,8 @@ The web page has:
   order. This covers extended strips, a different strip appended, any start point and either direction.
   Up to 12 sections and 300 pixels.
 - **Depth:** how many cells in from the screen edge to sample. The default is 1, because the box sends junk in the outermost column.
-- **Output:** brightness, smoothing, and the timeout after which the strip turns dark without a signal.
+- **Output:** brightness, smoothing, and the timeout after which the strip turns dark without a signal. With the TV
+  off the box still sends all-black frames; the strip treats those as no picture and turns dark at once.
 - **Black bars:** with *Skip black bars* on (default), bars of 21:9 films and 4:3 shows are detected after about
   2 s and the strip shows the picture next to them instead of black.
 - **LED type:** WS2811 (box strip, 308/923 ns), WS2812B or custom timing. One data line, so one timing for the whole chain.
@@ -102,8 +114,13 @@ The box joins Home Assistant over MQTT with discovery, so it appears by itself a
   *Running dot*.
 - **Sensors:** HDMI picture (on/off), frame rate, Wi-Fi signal.
 
-Setup: put the box on your home Wi-Fi, then enter the broker (for example the Mosquitto add-on: the Home Assistant
-address, port 1883, and a Home Assistant user) under *Device, Home Assistant* on the web page.
+Setup: put the box on your home Wi-Fi, then enter the broker under *Device, Home Assistant* on the web page. For the
+Mosquitto add-on: host = the Home Assistant IP address (without `:port`), port 1883, and a login from the add-on's
+*Logins* list (restart the add-on after adding it). A Home Assistant user also works, but can be refused right after
+a Home Assistant restart (see [docs/install.md](docs/install.md)).
+
+Inside the closed case the Wi-Fi signal is weak (about -90 dBm here, the lid shields the antenna). Picture sync does
+not need Wi-Fi; Home Assistant may drop out now and then. Watch the *Wi-Fi signal* sensor.
 
 An appended strip runs from the box's power supply: it needs the same voltage, and the supply must deliver the extra current.
 
@@ -127,9 +144,11 @@ in any browser. Use it to check that colours land in the right place.
 | Path | What |
 |---|---|
 | `fw/c3/` | ESP32 firmware (PlatformIO; environments `c3` and `s3`) |
-| `fw/src/hdmisync_map.*` | frame-to-LED mapping library, shared and host-tested |
-| `fw/tests/` | host tests for the mapping |
+| `fw/src/hdmisync_map.*` | frame-to-LED mapping library (sections, black bars, smoothing), host-tested |
+| `fw/src/ha_light.*` | parser for Home Assistant light commands, host-tested |
+| `fw/tests/`, `fw/test.sh` | host tests |
 | `fw/src/drv_hdmisync.c`, `fw/openbeken.patch`, `fw/build.sh` | earlier approach: an OpenBeken driver for the original BK7231N, superseded by the ESP32 replacement |
+| `docs/install.md` | step-by-step installation, safety rules, setup |
 | `docs/findings.md` | hardware and firmware reverse-engineering notes |
 | `docs/superpowers/` | design and plan documents |
 | `tools/` | test picture, BK disassembler helper, USB-UART bridge for flashing, loopback test |
