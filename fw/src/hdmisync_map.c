@@ -4,37 +4,24 @@
 // confirmed in Phase 0 with a quadrant test picture: row-major, row 0 = top, column 0 = left, RGB
 const hs_format_t HS_FORMAT_DEFAULT = { 0, { 0, 1, 2 } };
 
-// positions along an edge in 1/100 cell, so insets in % stay exact (16 cells = 1600)
+// positions along an edge in 1/100 cell, so % positions stay exact (16 cells = 1600, 1 % = 16)
 #define CELL 100
-#define EDGE (HS_GRID * CELL)
 
-typedef struct {
-	int side;      // which screen edge
-	int lo, hi;    // sampled span in screen order (left->right, top->bottom), 1/100 cell
-	int reversed;  // strip runs against screen order on this part
-} part_span_t;
-
-static void part_spans(const hs_layout_t *l, part_span_t s[HS_PARTS]) {
-	int corner = l->inset_start[HS_SIDE_B] * HS_GRID;  // % of 16 cells in 1/100 cell
-	int halfgap = l->inset_end[HS_SIDE_B] * HS_GRID / 2;
-	// clockwise from the bottom centre: BL leftwards, LEFT upwards, TOP rightwards, RIGHT downwards, BR leftwards
-	s[HS_BL] = (part_span_t){ HS_SIDE_B, corner, EDGE / 2 - halfgap, 1 };
-	s[HS_LEFT] = (part_span_t){ HS_SIDE_L, l->inset_end[HS_SIDE_L] * HS_GRID, EDGE - l->inset_start[HS_SIDE_L] * HS_GRID, 1 };
-	s[HS_TOP] = (part_span_t){ HS_SIDE_T, l->inset_start[HS_SIDE_T] * HS_GRID, EDGE - l->inset_end[HS_SIDE_T] * HS_GRID, 0 };
-	s[HS_RIGHT] = (part_span_t){ HS_SIDE_R, l->inset_start[HS_SIDE_R] * HS_GRID, EDGE - l->inset_end[HS_SIDE_R] * HS_GRID, 0 };
-	s[HS_BR] = (part_span_t){ HS_SIDE_B, EDGE / 2 + halfgap, EDGE - corner, 1 };
+int hs_pixels(const hs_layout_t *l) {
+	int n = 0;
+	for (int i = 0; i < l->nsec && i < HS_MAX_SECTIONS; i++) n += l->sec[i].count;
+	return n;
 }
 
 int hs_layout_valid(const hs_layout_t *l) {
-	part_span_t s[HS_PARTS];
-	int total = 0;
 	if (l->depth >= HS_GRID / 2) return -3;
-	part_spans(l, s);
-	for (int p = 0; p < HS_PARTS; p++) {
-		total += l->count[p];
-		if (l->count[p] && s[p].hi - s[p].lo < CELL) return -2;
+	if (l->nsec > HS_MAX_SECTIONS) return -2;
+	for (int i = 0; i < l->nsec; i++) {
+		const hs_section_t *s = &l->sec[i];
+		if (s->side > HS_DARK || s->order >= HS_ORDERS) return -2;
+		if (s->side != HS_DARK && (s->from > 100 || s->to > 100 || s->from == s->to)) return -2;
 	}
-	return total > HS_MAX_SEGMENTS ? -1 : 0;
+	return hs_pixels(l) > HS_MAX_PIXELS ? -1 : 0;
 }
 
 static const uint8_t *edge_cell(const hs_format_t *f, const uint8_t *frame, int side, int depth, int i) {
@@ -43,43 +30,51 @@ static const uint8_t *edge_cell(const hs_format_t *f, const uint8_t *frame, int 
 	return frame + (f->column_major ? col * HS_GRID + row : row * HS_GRID + col) * 3;
 }
 
-// n segments over [lo, hi): each takes the overlap-weighted average of the cells it covers.
+// n pixels over [lo, hi) in 1/100 cell: each takes the overlap-weighted average of the cells it covers.
 // Positions are scaled by n so every boundary is an exact integer.
-static void sample(const hs_format_t *f, const uint8_t *frame, const part_span_t *s, int depth, int n, uint8_t *out) {
-	int len = s->hi - s->lo;
+static void sample(const hs_format_t *f, const uint8_t *frame, int side, int lo, int hi, int reversed, int depth, int n,
+		uint8_t *out) {
+	int len = hi - lo;
 	for (int i = 0; i < n; i++) {
-		int lo = s->lo * n + i * len, hi = lo + len;
+		int a = lo * n + i * len, b = a + len;
 		int sum[3] = { 0, 0, 0 }, wsum = 0;
-		for (int c = lo / (CELL * n); c < HS_GRID && c * CELL * n < hi; c++) {
+		for (int c = a / (CELL * n); c < HS_GRID && c * CELL * n < b; c++) {
 			int clo = c * CELL * n, chi = clo + CELL * n;
-			int w = (hi < chi ? hi : chi) - (lo > clo ? lo : clo);
-			const uint8_t *px = edge_cell(f, frame, s->side, depth, c);
+			int w = (b < chi ? b : chi) - (a > clo ? a : clo);
+			const uint8_t *px = edge_cell(f, frame, side, depth, c);
 			for (int ch = 0; ch < 3; ch++) sum[ch] += w * px[f->rgb_index[ch]];
 			wsum += w;
 		}
-		uint8_t *o = out + 3 * (s->reversed ? n - 1 - i : i);
+		uint8_t *o = out + 3 * (reversed ? n - 1 - i : i);
 		for (int ch = 0; ch < 3; ch++) o[ch] = (uint8_t)((sum[ch] + wsum / 2) / wsum);
 	}
 }
 
 int hs_map(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame, int frame_len, uint8_t *rgb_out) {
-	part_span_t s[HS_PARTS];
 	int n = 0;
 	if (frame_len != HS_FRAME_BYTES || hs_layout_valid(l) != 0) return -1;
-	part_spans(l, s);
-	for (int p = 0; p < HS_PARTS; p++) {
-		sample(f, frame, &s[p], l->depth, l->count[p], rgb_out + 3 * n);
-		n += l->count[p];
-	}
-	if (l->ccw) {
-		for (int a = 0, b = n - 1; a < b; a++, b--) {
-			uint8_t t[3];
-			memcpy(t, rgb_out + 3 * a, 3);
-			memcpy(rgb_out + 3 * a, rgb_out + 3 * b, 3);
-			memcpy(rgb_out + 3 * b, t, 3);
+	for (int i = 0; i < l->nsec; i++) {
+		const hs_section_t *s = &l->sec[i];
+		uint8_t *o = rgb_out + 3 * n;
+		if (s->side == HS_DARK) memset(o, 0, 3u * s->count);
+		else {
+			int rev = s->from > s->to;
+			int lo = (rev ? s->to : s->from) * HS_GRID, hi = (rev ? s->from : s->to) * HS_GRID;
+			sample(f, frame, s->side, lo, hi, rev, l->depth, s->count, o);
 		}
+		n += s->count;
 	}
 	return n;
+}
+
+void hs_wire(const hs_layout_t *l, const uint8_t *rgb, uint8_t *wire) {
+	// wire byte k of a pixel carries RGB channel ORDER[order][k]
+	static const uint8_t ORDER[HS_ORDERS][3] = { {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0} };
+	for (int i = 0; i < l->nsec; i++) {
+		const uint8_t *o = ORDER[l->sec[i].order < HS_ORDERS ? l->sec[i].order : 0];
+		for (int p = 0; p < l->sec[i].count; p++, rgb += 3, wire += 3)
+			for (int k = 0; k < 3; k++) wire[k] = rgb[o[k]];
+	}
 }
 
 void hs_smooth(uint8_t *state, const uint8_t *in, int bytes, int k) {

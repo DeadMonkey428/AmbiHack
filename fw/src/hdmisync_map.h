@@ -1,5 +1,5 @@
-// HdmiSync mapping: turns the ESP32's 16 x 16 RGB thumbnail into per-segment colours
-// for a strip of any layout. Pure C, no OpenBeken dependencies (host-tested in fw/tests/).
+// HdmiSync mapping: turns the ESP32's 16 x 16 RGB thumbnail into per-pixel colours for a strip of any layout.
+// Pure C, no platform dependencies (host-tested in fw/tests/).
 #ifndef HDMISYNC_MAP_H
 #define HDMISYNC_MAP_H
 
@@ -7,18 +7,25 @@
 
 #define HS_GRID 16
 #define HS_FRAME_BYTES (HS_GRID * HS_GRID * 3)
-#define HS_MAX_SEGMENTS 150
+#define HS_MAX_PIXELS 300   // the stock BK app's cap
+#define HS_MAX_SECTIONS 12
 
-// strip parts in physical order, clockwise from the bottom centre
-enum { HS_BL, HS_LEFT, HS_TOP, HS_RIGHT, HS_BR, HS_PARTS };
-enum { HS_SIDE_L, HS_SIDE_T, HS_SIDE_R, HS_SIDE_B, HS_SIDES };
+enum { HS_SIDE_L, HS_SIDE_T, HS_SIDE_R, HS_SIDE_B, HS_DARK };      // HS_DARK: piece that stays black
+enum { HS_RGB, HS_RBG, HS_GRB, HS_GBR, HS_BRG, HS_BGR, HS_ORDERS };  // byte order on the wire
+
+// One piece of the strip, in chain order. from/to in % along the side in screen coordinates:
+// on L and R 0 = top, 100 = bottom; on T and B 0 = left, 100 = right. from > to runs backwards.
+typedef struct {
+	uint16_t count;  // pixels (driver ICs)
+	uint8_t side;    // HS_SIDE_* or HS_DARK
+	uint8_t from, to;
+	uint8_t order;   // HS_RGB..HS_BGR
+} hs_section_t;
 
 typedef struct {
-	uint8_t count[HS_PARTS];        // segments per part, 0 allowed
-	uint8_t ccw;                    // 1 = strip runs the other way round: output reversed
-	uint8_t inset_start[HS_SIDES];  // % cut at the start corner of L/T/R; for B: % cut at both corners
-	uint8_t inset_end[HS_SIDES];    // % cut at the end corner of L/T/R; for B: centre gap width in %
-	uint8_t depth;                  // cells in from the screen edge to sample (0..7); the box's ESP32 sends junk in column 15
+	uint8_t nsec;   // sections used
+	uint8_t depth;  // cells in from the screen edge to sample (0..7); the box's ESP32 sends junk in column 15
+	hs_section_t sec[HS_MAX_SECTIONS];
 } hs_layout_t;
 
 typedef struct {
@@ -28,10 +35,14 @@ typedef struct {
 
 extern const hs_format_t HS_FORMAT_DEFAULT;
 
-// 0 ok, -1 more than HS_MAX_SEGMENTS, -2 an inset leaves less than one cell on a used side, -3 depth past the centre
+// 0 ok, -1 more than HS_MAX_PIXELS, -2 a bad section (side, order, span, count of sections), -3 depth past the centre
 int hs_layout_valid(const hs_layout_t *l);
-// segments written to rgb_out (3 bytes each, RGB), or -1 if frame_len != HS_FRAME_BYTES or the layout is invalid
+// total pixels in the chain
+int hs_pixels(const hs_layout_t *l);
+// pixels written to rgb_out (3 bytes each, RGB), or -1 if frame_len != HS_FRAME_BYTES or the layout is invalid
 int hs_map(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame, int frame_len, uint8_t *rgb_out);
+// RGB pixels -> bytes on the wire in each section's colour order (hs_pixels(l) * 3 bytes)
+void hs_wire(const hs_layout_t *l, const uint8_t *rgb, uint8_t *wire);
 // state += (in - state) / k per byte; k <= 1 copies
 void hs_smooth(uint8_t *state, const uint8_t *in, int bytes, int k);
 
