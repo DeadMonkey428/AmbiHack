@@ -96,6 +96,8 @@ The web page has:
 - **Depth:** how many cells in from the screen edge to sample. The default is 1, because the box sends junk in the outermost column.
 - **Output:** brightness, smoothing, and the timeout after which the strip turns dark without a signal. With the TV
   off the box still sends all-black frames; the strip treats those as no picture and turns dark at once.
+- **Gamma and white balance:** gamma (default 2.2, 1.0 = off) keeps dark scenes dark and colours saturated; the
+  red/green/blue sliders match the strip's white to the TV (run *Fill* in white next to a white picture).
 - **Black bars:** with *Skip black bars* on (default), bars of 21:9 films and 4:3 shows are detected after about
   2 s and the strip shows the picture next to them instead of black.
 - **LED type:** WS2811 (box strip, 308/923 ns), WS2812B or custom timing. One data line, so one timing for the whole chain.

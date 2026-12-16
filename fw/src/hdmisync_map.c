@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 #include "hdmisync_map.h"
 
@@ -123,5 +124,13 @@ void hs_smooth(uint8_t *state, const uint8_t *in, int bytes, int k) {
 		int d = in[i] - state[i], step = (d > 0 ? d + k / 2 : d - k / 2) / k;
 		if (!step && d) step = d > 0 ? 1 : -1;  // else a rest below k/2 never fades: LEDs stay faintly lit on black
 		state[i] = (uint8_t)(state[i] + step);
+	}
+}
+
+void hs_curve(uint8_t lut[3][256], const uint8_t gain[3], int gamma10) {
+	double g = gamma10 / 10.0;
+	for (int v = 0; v < 256; v++) {
+		double lin = pow(v / 255.0, g);
+		for (int c = 0; c < 3; c++) lut[c][v] = (uint8_t)(lin * 255.0 * (gain[c] > 100 ? 100 : gain[c]) / 100.0 + 0.5);
 	}
 }

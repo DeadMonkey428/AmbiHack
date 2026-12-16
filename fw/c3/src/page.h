@@ -96,6 +96,11 @@ box-shadow:0 10px 30px #0008;transition:transform .2s;white-space:nowrap;max-wid
 		<label class=switch><input type=checkbox id=bars> Skip black bars (films in 21:9, 4:3 shows)</label>
 		<div class=slider><span>Brightness</span><output id=o_bright></output><input type=range id=bright min=0 max=255></div>
 		<div class=slider><span>Smoothing</span><output id=o_smooth></output><input type=range id=smooth min=1 max=20></div>
+		<div class=slider><span>Gamma (1.0 = off; higher keeps dark scenes dark)</span><output id=o_gamma></output><input type=range id=gamma min=10 max=30></div>
+		<p class=hint>White balance: run <em>Fill</em> in white next to a white picture on the TV and lower the colour that is too strong.</p>
+		<div class=slider><span>Red</span><output id=o_gr></output><input type=range id=gr min=0 max=100></div>
+		<div class=slider><span>Green</span><output id=o_gg></output><input type=range id=gg min=0 max=100></div>
+		<div class=slider><span>Blue</span><output id=o_gb></output><input type=range id=gb min=0 max=100></div>
 		<div class=pair>
 			<label>Sample depth (cells in from the edge)<input type=number id=depth min=0 max=7></label>
 			<label>Turn dark after no signal (ms)<input type=number id=timeout_ms min=100 max=60000 step=100></label>
@@ -154,7 +159,7 @@ box-shadow:0 10px 30px #0008;transition:transform .2s;white-space:nowrap;max-wid
 <script>
 const SIDES = ['Left', 'Top', 'Right', 'Bottom', 'Off'], ORDERS = ['RGB', 'RBG', 'GRB', 'GBR', 'BRG', 'BGR'];
 const TYPES = [['WS2811, box strip', [308, 923, 923, 308]], ['WS2812B', [400, 850, 800, 450]], ['Custom timing']];
-const B = ['on', 'bars'], F = ['depth', 'bright', 'smooth', 'timeout_ms', 't0h', 't0l', 't1h', 't1l'], T = F.slice(4);
+const B = ['on', 'bars'], T = ['t0h', 't0l', 't1h', 't1l'], F = ['depth', 'bright', 'smooth', 'gamma', 'gr', 'gg', 'gb', 'timeout_ms'].concat(T);
 const $ = id => document.getElementById(id);
 const cv = $('cv'), g = cv.getContext('2d'), M = 70, W = cv.width - 2 * M, H = cv.height - 2 * M;
 let c, pts = [], timer, last;
@@ -168,7 +173,10 @@ function rows() {
 		<div class=fields>${fld(i, 0, s[0], 300, 'Pixels')}${fld(i, 2, s[2], 100, 'From %')}${fld(i, 3, s[3], 100, 'To %')}
 		<label>Colour order<select data-i=${i} data-k=4>${opts(ORDERS, s[4])}</select></label></div></div>`).join('');
 }
-function outs() { $('o_bright').textContent = Math.round(c.bright / 2.55) + ' %'; $('o_smooth').textContent = c.smooth; }
+function outs() {
+	$('o_bright').textContent = Math.round(c.bright / 2.55) + ' %'; $('o_smooth').textContent = c.smooth;
+	$('o_gamma').textContent = (c.gamma / 10).toFixed(1); ['gr', 'gg', 'gb'].forEach(k => $('o_' + k).textContent = c[k] + ' %');
+}
 function render() {
 	F.forEach(f => $(f).value = c[f]);
 	B.forEach(k => $(k).checked = c[k]); outs();

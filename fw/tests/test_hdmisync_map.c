@@ -1,5 +1,5 @@
 // Host tests for the HdmiSync mapping library. Build and run (from the AmbiHack repo root):
-//   gcc -std=c99 -Wall -Wextra -Werror -Ifw/src fw/tests/test_hdmisync_map.c fw/src/hdmisync_map.c -o /tmp/t && /tmp/t
+//   gcc -std=c99 -Wall -Wextra -Werror -Ifw/src fw/tests/test_hdmisync_map.c fw/src/hdmisync_map.c -lm -o /tmp/t && /tmp/t
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -278,6 +278,22 @@ static void test_bars_capped(void) {
 	assert(b.v == HS_BARS_MAX);
 }
 
+static void test_curve(void) {
+	uint8_t lut[3][256];
+	uint8_t full[3] = { 100, 100, 100 };
+	hs_curve(lut, full, 10);  // gamma 1.0, 100 %: unchanged
+	for (int v = 0; v < 256; v++) for (int c = 0; c < 3; c++) assert(lut[c][v] == v);
+	hs_curve(lut, full, 22);  // gamma 2.2: ends fixed, middle darker, monotonic
+	for (int c = 0; c < 3; c++) {
+		assert(lut[c][0] == 0 && lut[c][255] == 255);
+		assert(lut[c][128] == 56);  // 255 * 0.502^2.2 = 55.9
+		for (int v = 0; v < 255; v++) assert(lut[c][v] <= lut[c][v + 1]);
+	}
+	uint8_t warm[3] = { 100, 80, 50 };  // white balance scales each channel
+	hs_curve(lut, warm, 10);
+	assert(lut[0][255] == 255 && lut[1][255] == 204 && lut[2][255] == 128 && lut[2][0] == 0);
+}
+
 int main(void) {
 	test_solid_colour();
 	test_stock_layout_edges();
@@ -298,6 +314,7 @@ int main(void) {
 	test_bars_only_one_side_is_not_a_bar();
 	test_bars_black_frame_keeps_state();
 	test_bars_capped();
+	test_curve();
 	puts("hdmisync_map: all tests passed");
 	return 0;
 }

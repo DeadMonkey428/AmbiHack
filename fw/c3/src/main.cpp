@@ -39,6 +39,9 @@ struct Settings {
 	uint16_t timeout_ms;
 	uint16_t t0h, t0l, t1h, t1l;  // WS2811 bit timing in ns
 	uint8_t bars;                 // skip black bars (letterbox / pillarbox)
+	uint8_t pad;                  // was struct padding in older blobs: keep, so gain below never loads stale bytes
+	uint8_t gain[3];              // white balance R, G, B in %
+	uint8_t gamma10;              // gamma x 10 (10 = linear)
 };
 static const Settings DEFAULTS = {
 	// stock 65" strip: left bottom->top, top left->right, right top->bottom, byte order B R G (measured);
@@ -46,9 +49,10 @@ static const Settings DEFAULTS = {
 	{3, 1, {{7, HS_SIDE_L, 100, 0, HS_BRG}, {14, HS_SIDE_T, 0, 100, HS_BRG}, {7, HS_SIDE_R, 0, 100, HS_BRG}}},
 	3, 255, 1, 2000,
 	308, 923, 923, 308,  // stock BK timing: UART2 6.5 Mbaud, 6N1, bit1=0x20 bit0=0x3E (docs/findings.md)
-	1,
+	1, 0, {100, 100, 100}, 22,
 };
 static Settings cfg;
+static uint8_t g_lut[3][256];  // gamma + white balance, from cfg.gain / cfg.gamma10
 static Preferences prefs;
 static WebServer web(80);
 static String g_pw;  // page + setup AP password; empty = open
@@ -210,7 +214,7 @@ static void ledBlack() {
 static void ledShow() {
 	static uint8_t rgb[HS_MAX_PIXELS * 3], wire[HS_MAX_PIXELS * 3];
 	int n = hs_pixels(&cfg.layout) * 3;
-	for (int i = 0; i < n; i++) rgb[i] = g_state[i] * cfg.bright / 255;
+	for (int i = 0; i < n; i++) rgb[i] = g_lut[i % 3][g_state[i]] * cfg.bright / 255;
 	hs_wire(&cfg.layout, rgb, wire);
 	ledSend(wire, n);
 	g_dark = false;
@@ -282,6 +286,8 @@ static void loadSettings() {
 	size_t n = prefs.getBytesLength(CFG_KEY);
 	if (n && n <= sizeof cfg) prefs.getBytes(CFG_KEY, &cfg, n);
 	if (hs_layout_valid(&cfg.layout) != 0) cfg = DEFAULTS;
+	cfg.gamma10 = constrain(cfg.gamma10, 10, 30);
+	hs_curve(g_lut, cfg.gain, cfg.gamma10);
 	g_pw = prefs.getString("pw", "");
 }
 
@@ -489,7 +495,7 @@ static bool authed() {
 
 static void apiCfgGet() {
 	const hs_layout_t &l = cfg.layout;
-	String h = String("{\"depth\":") + l.depth + ",\"on\":" + cfg.on + ",\"bars\":" + cfg.bars + ",\"bright\":" + cfg.bright + ",\"smooth\":" + cfg.smooth +
+	String h = String("{\"depth\":") + l.depth + ",\"on\":" + cfg.on + ",\"bars\":" + cfg.bars + ",\"bright\":" + cfg.bright + ",\"gamma\":" + cfg.gamma10 + ",\"gr\":" + cfg.gain[0] + ",\"gg\":" + cfg.gain[1] + ",\"gb\":" + cfg.gain[2] + ",\"smooth\":" + cfg.smooth +
 		",\"timeout_ms\":" + cfg.timeout_ms + ",\"t0h\":" + cfg.t0h + ",\"t0l\":" + cfg.t0l + ",\"t1h\":" + cfg.t1h + ",\"t1l\":" + cfg.t1l +
 		",\"sec\":[";
 	for (int i = 0; i < l.nsec; i++) {
@@ -525,6 +531,8 @@ static void apiCfgPost() {
 	n.on = arg("on", 0, 1, cfg.on);
 	n.bars = arg("bars", 0, 1, cfg.bars);
 	n.bright = arg("bright", 0, 255, cfg.bright);
+	n.gamma10 = arg("gamma", 10, 30, cfg.gamma10);
+	n.gain[0] = arg("gr", 0, 100, cfg.gain[0]); n.gain[1] = arg("gg", 0, 100, cfg.gain[1]); n.gain[2] = arg("gb", 0, 100, cfg.gain[2]);
 	n.smooth = arg("smooth", 1, 20, cfg.smooth);
 	n.timeout_ms = arg("timeout_ms", 100, 60000, cfg.timeout_ms);
 	n.t0h = arg("t0h", 50, 3000, cfg.t0h); n.t0l = arg("t0l", 50, 3000, cfg.t0l);
@@ -538,6 +546,7 @@ static void apiCfgPost() {
 	if (!g_dark && hs_pixels(&n.layout) != hs_pixels(&cfg.layout)) ledBlack();  // clear with the old count before it changes
 	bool timing = memcmp(&n.t0h, &cfg.t0h, 4 * sizeof(uint16_t)) != 0;
 	cfg = n;
+	hs_curve(g_lut, cfg.gain, cfg.gamma10);
 	if (timing) ledEncoder();
 	bool save = web.hasArg("save");
 	if (save) saveSettings();
