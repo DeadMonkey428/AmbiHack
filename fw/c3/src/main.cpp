@@ -86,9 +86,10 @@ static bool pkSame(const Pkt &a, const Pkt &b) {
 
 static void pkRecord(const uint8_t *b, int len, uint32_t now) {
 	Pkt p = {};
-	p.len = len < PK_BYTES ? len : PK_BYTES;
 	p.lit = g_frameLit;
-	memcpy(p.b, b, p.len);
+	// 0x7E packets escape 0x7E/0x0D/0x14 as 0x14 + inverted byte: undo it so one packet compares and shows as one
+	for (int i = 0; i < len && p.len < PK_BYTES; i++)
+		p.b[p.len++] = b[0] == 0x7E && i && b[i] == 0x14 && i + 1 < len ? (uint8_t)~b[++i] : b[i];
 	p.ms = now;
 	portENTER_CRITICAL(&g_mux);
 	int i = 0;
@@ -583,7 +584,7 @@ static void apiPackets() {
 		for (int i = 0; i < p.len; i++) { char x[4]; snprintf(x, sizeof x, "%02X ", p.b[i]); h += x; }
 		return h;
 	};
-	String o = "distinct packets (count, last seen s ago, bytes):\n";
+	String o = "distinct packets (count, last seen s ago, bytes; 0x7E packets unescaped):\n";
 	for (int i = 0; i < nd; i++) o += String(d[i].n) + "\t" + String((now - d[i].ms) / 1000.0f, 1) + "\t" + hex(d[i]) + "\n";
 	o += "\nchanges, oldest first (s ago, picture before it, bytes):\n";
 	for (uint32_t k = nlog < 32 ? 0 : nlog - 32; k < nlog; k++) {
