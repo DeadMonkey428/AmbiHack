@@ -620,10 +620,13 @@ static void apiMqtt() {
 	web.send(200, "text/plain", web.arg("host").length() ? "Saved. Connecting to the broker." : "Home Assistant link turned off.");
 }
 
+// ambihack-2444: unique per box (MAC), so two boxes don't clash in mDNS and the router's DHCP list
+static char g_host[16];
+
 static void pageWifi() {
 	prefs.putString("ssid", web.arg("ssid"));
 	prefs.putString("pass", web.arg("pass"));
-	web.send(200, "text/plain", "Saved, restarting. Then open http://ambihack.local or the IP your router gave the device.");
+	web.send(200, "text/plain", "Saved, restarting. Then open http://" + String(g_host) + ".local or the IP your router gave the device.");
 	delay(500);
 	ESP.restart();
 }
@@ -660,6 +663,9 @@ static String g_ssid, g_pass;  // home network, empty = none set up yet
 
 static void wifiInit() {
 	g_ssid = prefs.getString("ssid", ""); g_pass = prefs.getString("pass", "");
+	uint16_t id = ESP.getEfuseMac() >> 32;
+	snprintf(g_host, sizeof g_host, "ambihack-%04x", id);
+	WiFi.setHostname(g_host);  // before the first WiFi.mode, or DHCP still sends the default name
 	if (g_ssid.length()) {
 		WiFi.mode(WIFI_STA);
 		WiFi.begin(g_ssid.c_str(), g_pass.c_str());
@@ -667,7 +673,7 @@ static void wifiInit() {
 	}
 	if (WiFi.status() != WL_CONNECTED) {  // setup AP; with a home network stored, wifiStep keeps trying it alongside
 		char name[24];
-		snprintf(name, sizeof name, "AmbiHack-%04X", (uint16_t)(ESP.getEfuseMac() >> 32));
+		snprintf(name, sizeof name, "AmbiHack-%04X", id);
 		WiFi.mode(g_ssid.length() ? WIFI_AP_STA : WIFI_AP);
 		WiFi.softAP(name, g_pw.length() >= 8 ? g_pw.c_str() : nullptr);
 		g_ap = dns.start(53, "*", WiFi.softAPIP());
@@ -675,7 +681,7 @@ static void wifiInit() {
 #if CONFIG_IDF_TARGET_ESP32C3
 	WiFi.setTxPower(WIFI_POWER_8_5dBm);  // ponytail: C3 mini boards lose Wi-Fi at full power (weak antenna/LDO); raise if the board is good
 #endif
-	MDNS.begin("ambihack");
+	MDNS.begin(g_host);
 	route("/", HTTP_GET, []() { web.send(200, "text/html", PAGE); });
 	route("/api/cfg", HTTP_GET, apiCfgGet);
 	route("/api/cfg", HTTP_POST, apiCfgPost);

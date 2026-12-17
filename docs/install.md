@@ -82,7 +82,7 @@ before soldering so nothing pulls on the pads.
 ## 4. Set up
 1. Join the Wi-Fi `AmbiHack-XXXX`. The settings page opens by itself (captive portal); otherwise open
    `http://192.168.4.1`.
-2. Under *Device, Wi-Fi* enter your home network. The box restarts and is then at `http://ambihack.local`.
+2. Under *Device, Wi-Fi* enter your home network. The box restarts and is then at `http://ambihack-xxxx.local` (xxxx = the four characters of the setup Wi-Fi name, e.g. `AmbiHack-2444` becomes `ambihack-2444.local`).
 3. Set a password under *Device, Password* (user `ambihack`). It protects the page, firmware updates and the setup Wi-Fi.
    Forgot it: serial command `pw off`.
 4. Describe your strip under *Strip*: one section per piece, in the order the data runs from the box. Use
