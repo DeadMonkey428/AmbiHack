@@ -268,7 +268,9 @@ static void outputStep() {
 	}
 	uint32_t ms, seq = getFrame(frame, &ms);
 	if (!cfg.on || !picture(frame, seq, ms)) {
-		if (!g_dark) ledBlack();
+		// keep sending black: a single frame can be lost, and the strip keeps boot-glitch garbage until told otherwise
+		static uint32_t lastBlack;
+		if (!g_dark || millis() - lastBlack > 1000) { ledBlack(); lastBlack = millis(); }
 		return;
 	}
 	if (seq == lastSeq) return;
