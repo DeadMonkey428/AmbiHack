@@ -149,7 +149,7 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
   `7E | ver | rtn | attr | counter (4 bytes) | cid1 | cid2 | length (2 bytes) | data | CRC16 | 0D`, always sent with
   cid1 = 1 and no data. The main loop (0x400d8f55) collects problems and reports them every 3 s; while the picture is
   fine it sends nothing. cid2 =
-  - 1: timeout waiting for Vsync, ADC samples or a whole frame, i.e. no signal
+  - 1: timeout waiting for Vsync or for a whole frame, i.e. no signal
   - 2: sent if flag bit 2 is set, but no code that sets it was found (seen once on the wire); meaning open
   - 3: format no. 20 while `sw_amb_support_1440p60` is off, i.e. probably 1440p60 is not supported
   - 4: unknown video format
@@ -158,6 +158,14 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
   resolution, HDR type (SDR, HDR10, HDR10+, Dolby Vision, HLG), HDCP version and audio, but passes none of it to the
   CBU.
 - **No CEC** in the strings of this firmware or the driver in it. (The GSV2002 itself has a CEC block, according to its datasheet.)
+- **Debug output** (read from the code, not tried): `general_publish_type`, byte 4 of the settings block, is 0 =
+  release. The block has a "valid" byte but no checksum. Types 2, 12, 22 and 32 also let the HDMI driver's log through
+  on `esp_tx` (115200), including every 3 s `RxTimingInfo: Active:<w>x<h>p<Hz> HDR:<type> MaxCLL .. MaxFALL ..`;
+  1, 11, 21 and 31 keep it muted. Both groups also log state changes and `new fmt : FMT_...`. The colour table dumps
+  sit behind a trigger (RAM 0x3ffd1968) that nothing in the code was found to start, so the log should stay small.
+  An AmbiHack ESP32 listening on `esp_tx` could read resolution and HDR type that way.
+- **Video formats:** 27 known ones (table at RAM 0x3ffb1260): 4K 24/25/30/50/60 and SMPTE, 1080p, 1080i, 720p, 576p,
+  480p and some PC modes. A new format must be seen several times in a row before it counts.
 - **Settings block** at flash 0xc000 (names from the app's printout), all GPIOs of the ESP32: HDMI chip I2C SCL 26 /
   SDA 25, reset 22; ADC R 35, G 32, B 33, HS 39, VS 34; auth chip UART TX 23 / RX 19, LED 18; SPI out MOSI 27, SCLK 4,
   CS 5, 1 MHz. The picture is smoothed there already (`sw_amb_lpf_coef` 8, motion threshold 48, `sw_amb_hdr_gain` 2).
