@@ -105,6 +105,8 @@ The web page has:
   junk in the rightmost column and a dim leftmost one.
 - **Output:** brightness, smoothing, and the timeout after which the strip turns dark without a signal. With the TV
   off the box still sends all-black frames; the strip treats those as no picture and turns dark at once.
+- **Brightness per section:** 0 to 200 %, to even out strips that differ. Above 100 % lifts dark and medium colours;
+  full white cannot get brighter.
 - **Gamma and white balance:** gamma (default 2.2, 1.0 = off) keeps dark scenes dark and colours saturated; the
   red/green/blue sliders match the strip's white to the TV (run *Fill* in white next to a white picture).
 - **Black bars:** with *Skip black bars* on (default), bars of 21:9 films and 4:3 shows are detected after about

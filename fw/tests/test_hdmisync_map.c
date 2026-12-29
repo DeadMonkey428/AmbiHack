@@ -294,6 +294,16 @@ static void test_curve(void) {
 	assert(lut[0][255] == 255 && lut[1][255] == 204 && lut[2][255] == 128 && lut[2][0] == 0);
 }
 
+static void test_section_gain(void) {
+	hs_layout_t l = { 3, 0, { { 1, HS_SIDE_L, 0, 100, HS_RGB }, { 1, HS_SIDE_T, 0, 100, HS_RGB }, { 3, HS_SIDE_R, 0, 100, HS_RGB } } };
+	const uint8_t pct[HS_MAX_SECTIONS] = { 100, 50, 200 };
+	uint8_t p[] = { 10, 20, 255,  100, 200, 0,  10, 20, 30,  200, 100, 0,  0, 0, 0 };
+	// third section: doubled; a pixel without room keeps its hue and stops at 255; black stays black
+	const uint8_t want[] = { 10, 20, 255,  50, 100, 0,  20, 40, 60,  255, 127, 0,  0, 0, 0 };
+	hs_section_gain(&l, pct, p);
+	assert(memcmp(p, want, sizeof want) == 0);
+}
+
 int main(void) {
 	test_solid_colour();
 	test_stock_layout_edges();
@@ -315,6 +325,7 @@ int main(void) {
 	test_bars_black_frame_keeps_state();
 	test_bars_capped();
 	test_curve();
+	test_section_gain();
 	puts("hdmisync_map: all tests passed");
 	return 0;
 }

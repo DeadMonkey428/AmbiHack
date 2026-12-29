@@ -40,7 +40,7 @@ label{display:grid;gap:4px;font-size:.8rem;color:var(--muted)}
 .sec .num{font-weight:800;font-size:1.15rem;min-width:1.4em;color:var(--accent)}
 .sec .head select{width:auto;flex:1;max-width:12em}
 .sec .acts{margin-left:auto;display:flex;gap:4px}
-.fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.fields{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .slider{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;margin-bottom:12px;font-size:.9rem}
 .slider output{font-variant-numeric:tabular-nums;color:var(--muted)}
 .slider input{grid-column:1/-1}
@@ -85,7 +85,8 @@ box-shadow:0 10px 30px #0008;transition:transform .2s;white-space:nowrap;max-wid
 		<h2>Strip</h2>
 		<p class=sub>List the pieces of the strip in the order the data runs, starting at the box. Left and right count
 		from the top (0 %) down; top and bottom from the left (0 %) across. Use "Off" for a piece that should stay dark,
-		like behind the stand.</p>
+		like behind the stand. Brightness evens out strips that differ: above 100 % lifts dark and medium colours,
+		full white cannot get brighter.</p>
 		<div id=secs></div>
 		<div class="row" style="margin-top:12px"><button onclick=addSec()>Add section</button></div>
 	</div>
@@ -171,7 +172,7 @@ function rows() {
 		<select data-i=${i} data-k=1 aria-label="Side of section ${i + 1}">${opts(SIDES, s[1])}</select>
 		<span class=acts><button class=icon onclick=mv(${i},-1) aria-label="Move up">&uarr;</button><button class=icon onclick=mv(${i},1) aria-label="Move down">&darr;</button><button class=icon onclick=del(${i}) aria-label="Remove section">&times;</button></span></div>
 		<div class=fields>${fld(i, 0, s[0], 300, 'Pixels')}${fld(i, 2, s[2], 100, 'From %')}${fld(i, 3, s[3], 100, 'To %')}
-		<label>Colour order<select data-i=${i} data-k=4>${opts(ORDERS, s[4])}</select></label></div></div>`).join('');
+		<label>Colour order<select data-i=${i} data-k=4>${opts(ORDERS, s[4])}</select></label>${fld(i, 5, s[5] ?? 100, 200, 'Brightness %')}</div></div>`).join('');
 }
 function outs() {
 	$('o_bright').textContent = Math.round(c.bright / 2.55) + ' %'; $('o_smooth').textContent = c.smooth;
@@ -211,7 +212,7 @@ B.forEach(k => $(k).onchange = e => { c[k] = e.target.checked ? 1 : 0; changed()
 function setType() { const p = TYPES[$('type').value][1]; if (p) { T.forEach((f, i) => c[f] = p[i]); render(); changed(); } }
 function mv(i, d) { const j = i + d; if (j < 0 || j >= c.sec.length) return; [c.sec[i], c.sec[j]] = [c.sec[j], c.sec[i]]; rows(); changed(); }
 function del(i) { c.sec.splice(i, 1); rows(); changed(); }
-function addSec() { const l = c.sec[c.sec.length - 1]; c.sec.push([10, 3, 0, 100, l ? l[4] : 4]); rows(); changed(); }
+function addSec() { const l = c.sec[c.sec.length - 1]; c.sec.push([10, 3, 0, 100, l ? l[4] : 4, 100]); rows(); changed(); }
 
 function settings() { const s = { sec: c.sec }; B.concat(F).forEach(f => s[f] = c[f]); return s; }
 async function post(save) {

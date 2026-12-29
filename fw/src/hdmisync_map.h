@@ -55,6 +55,9 @@ int hs_map_bars(const hs_layout_t *l, const hs_format_t *f, const uint8_t *frame
 		uint8_t *rgb_out);
 // RGB pixels -> bytes on the wire in each section's colour order (hs_pixels(l) * 3 bytes)
 void hs_wire(const hs_layout_t *l, const uint8_t *rgb, uint8_t *wire);
+// brightness per section, in place: pixel * pct[section] / 100 (0..255 %). A pixel that would pass 255 is scaled to
+// just fit, so it keeps its hue.
+void hs_section_gain(const hs_layout_t *l, const uint8_t *pct, uint8_t *rgb);
 // colour curve per channel: lut[c][v] = 255 * (v / 255)^(gamma10 / 10) * gain[c] / 100 (gain 0..100 %, gamma10 10..30)
 void hs_curve(uint8_t lut[3][256], const uint8_t gain[3], int gamma10);
 // state += (in - state) / k per byte; k <= 1 copies

@@ -115,6 +115,17 @@ void hs_wire(const hs_layout_t *l, const uint8_t *rgb, uint8_t *wire) {
 	}
 }
 
+void hs_section_gain(const hs_layout_t *l, const uint8_t *pct, uint8_t *rgb) {
+	for (int i = 0; i < l->nsec; i++) {
+		for (int p = 0; p < l->sec[i].count; p++, rgb += 3) {
+			int m = rgb[0] > rgb[1] ? rgb[0] : rgb[1], mul = pct[i], div = 100;
+			if (rgb[2] > m) m = rgb[2];
+			if (m * mul > 255 * div) { mul = 255; div = m; }
+			for (int c = 0; c < 3; c++) rgb[c] = (uint8_t)(rgb[c] * mul / div);
+		}
+	}
+}
+
 void hs_smooth(uint8_t *state, const uint8_t *in, int bytes, int k) {
 	for (int i = 0; i < bytes; i++) {
 		if (k <= 1) {

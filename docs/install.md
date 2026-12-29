@@ -90,6 +90,7 @@ before soldering so nothing pulls on the pads.
 3. Type `fill FF0000`: the strip turns red. Try `fill 00FF00` (green) and `fill 0000FF` (blue), then `fill off`.
    - Strip stays dark: check pad 7 and pad 8. `en 1` sets the enable pin HIGH in case your board is wired the other way.
    - Wrong colours: change the colour order of the section on the web page.
+   - One piece darker or brighter than the rest (another strip soldered on): change the brightness of its section.
 4. Show [tools/testbild.html](../tools/testbild.html) full screen on the HDMI source: red top left, green top right,
    blue bottom left, white bottom right. The strip should show the same colours in the same places.
 

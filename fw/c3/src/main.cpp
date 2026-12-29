@@ -42,6 +42,7 @@ struct Settings {
 	uint8_t pad;                  // was struct padding in older blobs: keep, so gain below never loads stale bytes
 	uint8_t gain[3];              // white balance R, G, B in %
 	uint8_t gamma10;              // gamma x 10 (10 = linear)
+	uint8_t secGain[HS_MAX_SECTIONS];  // brightness per section in %, 0..200
 };
 static const Settings DEFAULTS = {
 	// stock 65" strip: left bottom->top, top left->right, right top->bottom, byte order B R G (measured);
@@ -50,7 +51,9 @@ static const Settings DEFAULTS = {
 	3, 255, 1, 2000,
 	308, 923, 923, 308,  // stock BK timing: UART2 6.5 Mbaud, 6N1, bit1=0x20 bit0=0x3E (docs/findings.md)
 	1, 0, {100, 100, 100}, 22,
+	{100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},
 };
+static_assert(offsetof(Settings, secGain) == 94, "blobs without secGain are 94 bytes: no padding may hide in them");
 static Settings cfg;
 static uint8_t g_lut[3][256];  // gamma + white balance, from cfg.gain / cfg.gamma10
 static Preferences prefs;
@@ -216,6 +219,7 @@ static void ledShow() {
 	static uint8_t rgb[HS_MAX_PIXELS * 3], wire[HS_MAX_PIXELS * 3];
 	int n = hs_pixels(&cfg.layout) * 3;
 	for (int i = 0; i < n; i++) rgb[i] = g_lut[i % 3][g_state[i]] * cfg.bright / 255;
+	hs_section_gain(&cfg.layout, cfg.secGain, rgb);
 	hs_wire(&cfg.layout, rgb, wire);
 	ledSend(wire, n);
 	g_dark = false;
@@ -503,14 +507,15 @@ static void apiCfgGet() {
 		",\"sec\":[";
 	for (int i = 0; i < l.nsec; i++) {
 		const hs_section_t &s = l.sec[i];
-		h += String(i ? "," : "") + "[" + s.count + "," + s.side + "," + s.from + "," + s.to + "," + s.order + "]";
+		h += String(i ? "," : "") + "[" + s.count + "," + s.side + "," + s.from + "," + s.to + "," + s.order + "," + cfg.secGain[i] + "]";
 	}
 	h += "],\"pw\":" + String(g_pw.length() ? 1 : 0) + ",\"wifi\":" + json(wifiText()) + ",\"sta\":" + (WiFi.status() == WL_CONNECTED ? 1 : 0) +
 		",\"mq_host\":" + json(g_mqHost) + ",\"mq_port\":" + g_mqPort + ",\"mq_user\":" + json(g_mqUser) + ",\"mq_ok\":" + (g_mqOk ? 1 : 0) + "}";
 	web.send(200, "application/json", h);
 }
 
-// form fields; missing ones keep their value. sec = "count,side,from,to,order;..." in chain order. save=1 also stores.
+// form fields; missing ones keep their value. sec = "count,side,from,to,order,brightness;..." in chain order
+// (brightness in %, 100 if left out). save=1 also stores.
 static void apiCfgPost() {
 	Settings n = cfg;
 	if (web.hasArg("sec")) {
@@ -519,11 +524,13 @@ static void apiCfgPost() {
 		for (int a = 0; a < (int)s.length();) {
 			int b = s.indexOf(';', a);
 			if (b < 0) b = s.length();
-			int v[5];
-			if (sscanf(s.substring(a, b).c_str(), "%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4]) != 5 || n.layout.nsec >= HS_MAX_SECTIONS) {
+			int v[6];
+			v[5] = 100;
+			if (sscanf(s.substring(a, b).c_str(), "%d,%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) < 5 || n.layout.nsec >= HS_MAX_SECTIONS) {
 				web.send(400, "text/plain", "Not applied: bad section list (at most 12 sections).");
 				return;
 			}
+			n.secGain[n.layout.nsec] = constrain(v[5], 0, 200);
 			hs_section_t &x = n.layout.sec[n.layout.nsec++];
 			x.count = constrain(v[0], 0, HS_MAX_PIXELS);
 			x.side = constrain(v[1], 0, 255); x.from = constrain(v[2], 0, 255); x.to = constrain(v[3], 0, 255); x.order = constrain(v[4], 0, 255);
