@@ -153,27 +153,51 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
   - 2: sent if flag bit 2 is set, but no code that sets it was found (seen once on the wire); meaning open
   - 3: format no. 20 while `sw_amb_support_1440p60` is off, i.e. probably 1440p60 is not supported
   - 4: unknown video format
-- **The ESP32 runs the HDMI chip itself:** the GSCoolink driver (`Gsv2k2`, "GSV2x2 DEMO") is part of this firmware
-  ("embedded" in the boot log) and talks to the GSV2002 over I2C (SCL GPIO26, SDA GPIO25). It therefore knows
-  resolution, HDR type (SDR, HDR10, HDR10+, Dolby Vision, HLG), HDCP version and audio, but passes none of it to the
-  CBU.
+- **Two ways to run the HDMI chip, and the two boxes differ** although board and firmware version are the same. The
+  settings block decides (`hdmi_firmware_type`); box 1 is known from its boot log, box 2 from its flash, and all other
+  settings that the boot log prints are identical:
+  - Box 1, 1 = "embedded": the ESP32 runs the GSCoolink driver (`Gsv2k2`, "GSV2x2 DEMO") itself and talks to the
+    GSV2002 over I2C (SCL GPIO26, SDA GPIO25).
+  - Box 2, 0 = "external": the HDMI chip runs its own firmware and reports as text over a UART, 115200 baud, ESP32
+    TX GPIO26 / RX GPIO25. The ESP32 only searches that text for `HDR:SDR`, `HDR:HDR10`, `HDR:HDR10+`,
+    `HDR:HDR-DolbyVision`, `HDR:HLG` or `HDR:Invalid`. What else the chip sends was not captured.
+  - Either way the CBU gets none of it.
 - **No CEC** in the strings of this firmware or the driver in it. (The GSV2002 itself has a CEC block, according to its datasheet.)
 - **Debug output** (read from the code, not tried): `general_publish_type`, byte 4 of the settings block, is 0 =
-  release. The block has a "valid" byte but no checksum. Types 2, 12, 22 and 32 also let the HDMI driver's log through
-  on `esp_tx` (115200), including every 3 s `RxTimingInfo: Active:<w>x<h>p<Hz> HDR:<type> MaxCLL .. MaxFALL ..`;
-  1, 11, 21 and 31 keep it muted. Both groups also log state changes and `new fmt : FMT_...`. The colour table dumps
-  sit behind a trigger (RAM 0x3ffd1968) that nothing in the code was found to start, so the log should stay small.
-  An AmbiHack ESP32 listening on `esp_tx` could read resolution and HDR type that way.
+  release. The block has a "valid" byte but no checksum. Which type is useful depends on the box:
+  - embedded: types 2, 12, 22, 32 let the HDMI driver's log through on `esp_tx` (115200), including every 3 s
+    `RxTimingInfo: Active:<w>x<h>p<Hz> HDR:<type> MaxCLL .. MaxFALL ..`; 1, 11, 21, 31 keep it muted.
+  - external: types 1, 11, 21, 31 print the HDMI chip's status text (`gs2002_status_updated`); 2, 12, 22, 32 do not.
+  - Both groups also log state changes and `new fmt : FMT_...`. The colour table dumps sit behind a trigger
+    (RAM 0x3ffd1968) that nothing in the code was found to start, so the log should stay small.
 - **Video formats:** 27 known ones (table at RAM 0x3ffb1260): 4K 24/25/30/50/60 and SMPTE, 1080p, 1080i, 720p, 576p,
   480p and some PC modes. A new format must be seen several times in a row before it counts.
-- **Settings block** at flash 0xc000 (names from the app's printout), all GPIOs of the ESP32: HDMI chip I2C SCL 26 /
-  SDA 25, reset 22; ADC R 35, G 32, B 33, HS 39, VS 34; auth chip UART TX 23 / RX 19, LED 18; SPI out MOSI 27, SCLK 4,
-  CS 5, 1 MHz. The picture is smoothed there already (`sw_amb_lpf_coef` 8, motion threshold 48, `sw_amb_hdr_gain` 2).
+- **Settings block** at flash 0xc000 (names from the app's printout), all GPIOs of the ESP32: HDMI chip on 25 and 26
+  (see above), reset 22; ADC R 35, G 32, B 33, HS 39, VS 34; auth chip UART TX 23 / RX 19, LED 18; SPI out MOSI 27, SCLK 4,
+  CS 5, 1 MHz.
+- **From the picture to the 16 x 16 cells** (code only, addresses in brackets; values are the defaults of both boxes):
+  1. The ADC samples each line at fixed intervals. Sample k of n lands in column `k * 16 / n`; each cell is the plain
+     average of its samples (0x400d705c, 0x400d72d8, 0x400d7908).
+  2. **4K50 and 4K60 have only 13 samples per line for 16 columns.** Columns 5, 10 and 15 get none and stay 0. The
+     firmware does patch three columns for these two formats, but others: it copies 1 to 2, 6 to 7 and 12 to 13, so it
+     overwrites good values and leaves the gaps. Looks like a bug. Not confirmed on a live picture: the test picture
+     of 2026-12-13 was not 4K50/60, as its columns 1/2, 6/7 and 12/13 differ. All other formats cover all 16 columns.
+  3. Black level: 10 is subtracted from every value (`sw_amb_cut`, 0x400d80f0).
+  4. Smoothing (0x400d81b0): `new = (in + 7 * old) / 8`. If more than 2 cells changed by more than 48 in one colour,
+     those cells jump to the new value at once.
+  5. Dark cells turn grey (0x400d8394): with Y = (3R + 6G + B) / 10, below Y = 4 fully, fading to full colour at Y = 8.
+  6. HDR only (type other than SDR): colour saturation is doubled (`sw_amb_hdr_gain` 2 = saturation in HSV, not
+     brightness; 0x400d8510, 0x400d6458).
+- **Column 0 / column 15:** in most formats only one or two samples fall on column 15 and it is the end of the line, so a
+  sample that is slightly late catches the blanking. That fits the junk seen there, and a half-dark first sample would
+  fit the 60 % of column 0, but neither is proven.
 - GPIO0 = chip pin 23 (bottom edge, second from the right with the pin 1 dot top left), reachable at the right end of
   resistor 5R6. 1 kOhm from there to GND before power-up starts the download mode.
 - `dumps/` also holds this image; like the BK dump it is not published.
 
 ## Open
+- 4K50/60: check on a live picture whether columns 5 and 10 are black (`/api/live`). If so, AmbiHack can fill them from
+  their neighbours.
 - 0x7E packets: what report 2 means.
 - Powering the ESP32 from pad 14 (in use since 2026-12-14): regulator part and headroom for Wi-Fi peaks not checked.
 - Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the ESP32.
