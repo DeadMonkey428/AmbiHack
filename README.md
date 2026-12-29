@@ -1,7 +1,7 @@
 # AmbiHack (WIP)
 
 > 🚧 **Work in progress.** The first box is converted and in daily use: HDMI sync, a custom strip layout, Home
-> Assistant and updates over Wi-Fi work. A second box is being converted. Still open: black-bar detection checked with real films, more TV sizes,
+> Assistant and updates over Wi-Fi work. A second box is converted and runs at a 75" TV. Still open: black-bar detection checked with real films, more TV sizes,
 > and whether the box's 3.3 V supply copes with the ESP32 long term. Things will change.
 
 Local, cloud-free firmware for the **Eurodomest / LSC "Smart HDMI Sync Box"** (Action 6204000100, 65" RGBIC set,

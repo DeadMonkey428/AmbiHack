@@ -100,11 +100,18 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - The ESP32-C3 board first used could receive Wi-Fi (scan saw networks at -60 dBm) but its own access point was never
   visible, even at 8.5 dBm TX power: a faulty board. The ESP32-S3 replaced it.
 
-## Second box converted (bench test on USB, 2026-12-29)
+## Second box converted (2026-12-29)
 - Frames arrive and the strip shows red, green, blue and white correctly with the default settings.
 - Its ESP32-S3 SuperMini heard the router at -63 dBm but could not log in at full transmit power (18 failures in 20 s,
   reason 2 = auth timeout). At 15 dBm it connected at once, and in 4 of 4 restarts. The firmware now drops to 15 dBm
   if there is no connection after 5 s. The first box connects at full power.
+- Installed at a 75" TV and powered from pad 14: about 10 frames/s, 8 of more than 11,500 frames dropped, all early on.
+- Strip: 28 stock pixels (order BRG, about 9.3 cm each) plus 4 pixels of another 12 V strip (order RGB, about 21 cm
+  each) soldered to the end. Layout: left 10 (100 to 0 %), top 15 (0 to 100 %), right 3 (0 to 25 %) in BRG, right 4
+  (25 to 100 %) in RGB. Where the strips meet on one side, that side needs two sections. Stock pixels counted in the RGB
+  section show a wrong colour.
+- One picture had columns 0 and 15 fully black and column 14 very dark; a later one had colour out to both edges. So
+  that was most likely the picture itself, not a capture fault. Columns 5 and 10 were not black (video format unknown).
 
 ## Firmware v2 (2026-12-14)
 - Strip described as a chain of up to 12 sections (side, from/to %, colour order, or dark); up to 300 pixels.
