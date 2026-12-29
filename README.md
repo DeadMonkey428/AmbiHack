@@ -1,8 +1,8 @@
-# AmbiHack (WIP)
+# AmbiHack
 
-> 🚧 **Work in progress.** The first box is converted and in daily use: HDMI sync, a custom strip layout, Home
-> Assistant and updates over Wi-Fi work. A second box is converted and runs at a 75" TV. Still open: black-bar detection checked with real films, more TV sizes,
-> and whether the box's 3.3 V supply copes with the ESP32 long term. Things will change.
+> Two boxes are converted and in use, one of them at a 75" TV: HDMI sync, custom strip layouts, Home Assistant and
+> updates over Wi-Fi work. Not checked yet: black-bar detection with real films, and whether the box's 3.3 V supply copes
+> with the ESP32 long term.
 
 Local, cloud-free firmware for the **Eurodomest / LSC "Smart HDMI Sync Box"** (Action 6204000100, 65" RGBIC set,
 board A4E32MGS02KR). The stock box only works through the Tuya app, and its LED layout is fixed for 65" TVs.
