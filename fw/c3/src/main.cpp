@@ -784,7 +784,8 @@ void setup() {
 	Serial.begin(115200);
 	Serial.setTimeout(50);
 #if ARDUINO_USB_MODE
-	Serial.setTxTimeoutMs(0);  // installed box: no USB host, the status print must not stall the strip
+	Serial.setTxTimeoutMs(20);  // the status print must not stall the strip. Not 0: HWCDC::write counts "tries" down from it,
+	                            // so 0 wraps and it waits forever when a PC is plugged in but nothing reads the port
 #endif
 	prefs.begin("ambihack");
 	loadSettings();
