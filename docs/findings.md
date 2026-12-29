@@ -109,6 +109,10 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
   15 dBm; at 19.5 dBm the box could not be reached at all until a restart. So this board sends worse the more
   power it uses. Automatic now starts at 8.5 dBm and goes up to 15 dBm only without a connection after 5 s; the web page
   can set a fixed value.
+- With several access points of one name (mesh) the ESP32 takes the first one it finds: after one restart the box was on a
+  far one at -92 dBm (12 of 20 page loads complete) instead of the near one at -40 dBm. The firmware now scans all channels
+  and takes the strongest: -40 dBm after every restart since, 20 of 20 page loads, 0.04 s each. This probably also
+  caused some of the earlier Wi-Fi trouble; which access point was used then was not recorded.
 - Installed at a 75" TV and powered from pad 14: about 10 frames/s, 8 of more than 11,500 frames dropped, all early on.
 - Strip: 28 stock pixels (order BRG, about 9.3 cm each) plus 4 pixels of another 12 V strip (order RGB, about 21 cm
   each) soldered to the end. Layout: left 10 (100 to 0 %), top 15 (0 to 100 %), right 3 (0 to 25 %) in BRG, right 4
