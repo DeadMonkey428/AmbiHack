@@ -5,7 +5,7 @@ Goal: use the box on TVs other than 65" (e.g. 43", 75") by changing the LED layo
 ## Board (A4E32MGS02KR_05)
 | Part | Role |
 |---|---|
-| GSV2002 (GSCoolink) | HDMI 2.0 RX/passthrough, outputs analog RGB + HS/VS |
+| GSV2002 (GSCoolink) | HDMI 2.0 receiver/passthrough. Its datasheet lists HDMI outputs only, so where the analog RGB + HS/VS for the ESP32 come from is open |
 | ESP32-D0WD-V3 | samples RGB with its ADC (R=GPIO35 G=32 B=33 HS=39 VS=34), computes edge colors, sends them via SPI to the BK (MOSI 27, SCLK 4, CS 5, 1 MHz). FW `A4E32MGS02_V2.6.26` (ESP-IDF 4.4.1, project "syncbox") |
 | auth chip | on ESP32 UART1 (TX 23 / RX 19), pads `auth_tx/auth_rx`; ESP32 refuses to run without "authority checked ok" |
 | BK7231N (Tuya CBU) | Wi-Fi/BLE/Tuya cloud, SPI slave from ESP32, drives the WS2811 strip via UART2-TX DMA (P0); P8 = strip power |
@@ -23,7 +23,8 @@ Buttons next to CBU: **lower = BK CEN (reset)**, upper = probably ESP32 EN.
   `self._port.write(buf)` into 64-byte pieces 8 ms apart. Then `--before no-reset --after no-reset-stub`, and read in
   128 KB pieces (one byte was lost in a 4 MB read).
 - Read: `python -m ltchiptool flash read -d COM16 -B 115200 -b 115200 beken-72xx dumps/bk7231n_dump1.bin`, then press the lower button once. ~200 s, CRC OK.
-- `dumps/` holds the original BK firmware backup **and the device's Tuya keys**: never publish it.
+- `dumps/bk7231n_dump1.bin` (local only) is the original BK firmware backup **with the device's Tuya keys**: never
+  publish it.
 
 ## Incident: the stock BK7231N died (2026-12-13)
 - Setup: Blue Pill bridge on USB (PA9 -> tuya_rx), box switched off and on several times while the bridge stayed powered.
@@ -32,7 +33,7 @@ Buttons next to CBU: **lower = BK CEN (reset)**, upper = probably ESP32 EN.
 - Likely cause: latch-up from back-feeding through the UART pin into the unpowered BK, possibly with a damaged
   bootloader as a result. Not proven.
 - Lessons, now the safety rules in [install.md](install.md): never power one side of a wired link while the other is
-  off; power the add-on first and the box second, and the box off first; disconnect adapters before power-cycling.
+  off; disconnect serial adapters before power-cycling the box. The order for each case is in the guide.
 
 ## Where the LED layout lives
 In the BK7231N Tuya app (not in the ESP32 config). Debug strings in the app:
@@ -49,27 +50,26 @@ App image: decrypted app loads at 0x10000 (Thumb code); .data is copied from 0xf
   an 18-byte TX (MISO) buffer at mgmt+0x318 preset to 0xA5.
 - Task `SPIS_RECEIVE_TASK` (0x5a32c) loops: receive frame (0x5a0e4, prints "Clear FIFO:%d"), lock, process (0x591f4), unlock.
 - The frame descriptor handed to the lighting code (0x5a2b0) is `{16, 16, 3, 6, len 256, data = RX buffer}`.
-  **Hypothesis: each frame is a 16 x 16 grid of RGB cells (256 x 3 = 768 bytes)**, a thumbnail of the picture.
+  **Each frame is a 16 x 16 grid of RGB cells (256 x 3 = 768 bytes)**, a thumbnail of the picture (confirmed in Phase 0).
   The lighting code picks rows/columns from it (`strip_top/btm/left/right_index`, frame ratio 16:9 / 4:3 / 21:9).
 - Setters at 0x59f70..0x5a0b8 store small values (ranges 1..16, 1..8, 9..16) in a struct at 0x400528 that is turned into
   4 bytes at 0x59e74. Probably settings the BK sends back to the ESP32 over MISO. Not confirmed.
-- To verify on the device: byte order (row/column major, RGB order), and whether the ESP32 needs MISO replies to keep sending.
 
 ## Every pin the stock BK app uses (CBU pad numbers)
 Found by following all callers of the Tuya GPIO HAL (`0xaa1c0` config, `0xaa1de` write, `0xaa1d6` read;
 all go through the function table at RAM 0x406634) plus the key, LED, ADC, UART and SPI init code.
 
-| CBU pad | BK pin | Stock use | Evidence | ESP32-C3 replacement |
+| CBU pad | BK pin | Stock use | Evidence | ESP32 (S3 or C3) replacement |
 |---|---|---|---|---|
 | 1 | P14 | SPI slave SCLK from ESP32 | `kr_spis_mgmt` | GPIO6 |
 | 2 | P16 | SPI slave MOSI from ESP32 | same | GPIO7 |
 | 21 | P15 | SPI slave CS; frames are cut by CS edges (spi-cs-monitor timer) | strings `spi-cs have a falling/rising edge` | GPIO10 |
-| 20 | P17 | SPI MISO: 18-byte TX buffer preset to 0xA5, probably never read (ESP32 also uses GPIO19 for the auth UART) | 0x5a190 | not connected; Phase 0 checks the ESP32 keeps sending |
+| 20 | P17 | SPI MISO: 18-byte TX buffer preset to 0xA5, probably never read (ESP32 also uses GPIO19 for the auth UART) | 0x5a190 | not connected; the ESP32 keeps sending without it |
 | 7 | P0 (TX2) | WS2811 data via UART2 TX DMA, through the NOR inverter | `uart_lumina_init` 0x5dd04 | GPIO5, RMT inverted |
 | 8 | P8 | strip enable, output. `uart_lumina_init` drives it **LOW** (0x5dc8c); the only HIGH is a short moment at pin setup (0x5dc50). LOW = strip on | callers of `0xaa1de` | GPIO4, held LOW |
-| 10 | P6 | Tuya key, input, active LOW (`io_level` 1), long press 3000 ms = Wi-Fi reset/pairing; short press does nothing (factory test only) | key struct at RAM 0x4009bc = `06 01 .. .. b8 0b .. .. f9 e0 05 00` | optional; the C3 already opens its setup AP when Wi-Fi fails |
+| 10 | P6 | Tuya key, input, active LOW (`io_level` 1), long press 3000 ms = Wi-Fi reset/pairing; short press does nothing (factory test only) | key struct at RAM 0x4009bc = `06 01 .. .. b8 0b .. .. f9 e0 05 00` | optional; AmbiHack already opens its setup AP when Wi-Fi fails |
 | 9 | P7 | input in factory test mode only | `prodtest in port:%d` 0x5d960 | not needed |
-| 5 | P23 (ADC) | mic/music mode (`MIC_MAIN_TASK`, saradc) | 0x5e3e0 | not wired; needed only for a music mode (README, *Not included*) |
+| 5 | P23 (ADC) | mic/music mode (`MIC_MAIN_TASK`, saradc) | 0x5e3e0 | GPIO1, optional and not read yet; needed only for a music mode (README, *Not included*) |
 | 15/16 | TX1/RX1 | log + flashing | | not needed |
 
 No indicator LED is driven: the `led_driver` / `tuya_create_led_handle_select` strings exist, but no code points to them.
@@ -87,8 +87,8 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - Column 0 arrives at about 60 % brightness and column 15 is junk; rows 0 and 15 look fine. The mapping therefore samples
   `depth` cells in from the edge (default 1).
 - Between frames the ESP32 sends 15/16-byte packets, e.g. `7E 00 00 00 00 00 00 24 01 01 00 00 C0 36 0D`
-  (starts 0x7E, ends 0x0D). Not needed for the ambilight. Format (see "0x7E packets" below):
-  `7E | 6 x 00 | type (24/34) | 01 | 01/02 | 00 00 | CRC16 hi lo | 0D`.
+  (starts 0x7E, ends 0x0D). Not needed for the ambilight. They are error reports; the format is in the section on the
+  box's own ESP32 firmware below.
 - MISO left unconnected: the ESP32 keeps sending, so it needs no replies.
 
 ## Phase 1 result (strip driven by the ESP32-S3, 2026-12-14)
@@ -134,7 +134,7 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
   matches the measured order), `tv_sync_seg` defaults `7 14 7 14`, and `balance` = **0.9 / 0.9 / 0.9** plus a fourth
   float 0.6. The balance is the same for all three colours: a 90 % brightness cap, not a white balance.
 - **No gamma or colour-correction table**: a scan for 256-entry monotonic 8/16-bit curves found none. The stock
-  firmware sends linear colours, like AmbiHack.
+  firmware sends linear colours. AmbiHack applies gamma 2.2 by default.
 - **One firmware for several products**: the cloud config has fields for other layouts (`tower_left_row`,
   `tower_right_row`, `neon_rank_select`, `neon_line_index`, `neon_row_index`), so the same app also drives light towers
   and neon strips; the TV box uses `strip_top/btm/left/right_index`.
@@ -200,8 +200,8 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
 - GPIO0 = chip pin 23 (bottom edge, second from the right with the pin 1 dot top left), reachable at the right end of
   resistor 5R6. 1 kOhm from there to GND before power-up starts the download mode.
 - The image is in the repo: `dumps/box2_esp32_4MB.bin`, 4 MB, SHA-256
-  `df3baa29836a2d70158cf2acb3fd3ab5d5aea72106fdae122fcef56bb0c32219`. It is the vendor's firmware, not covered by this
-  project's license. The BK7231N dump stays private, because it holds the device's Tuya keys.
+  `df3baa29836a2d70158cf2acb3fd3ab5d5aea72106fdae122fcef56bb0c32219`. It is the vendor's firmware, not part
+  of this project's own code. The BK7231N dump stays private, because it holds the device's Tuya keys.
 
 ## Open
 - Next steps are in [todo.md](todo.md).

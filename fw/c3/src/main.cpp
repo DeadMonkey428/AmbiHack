@@ -68,7 +68,7 @@ static uint32_t g_ok, g_dropped, g_lastDropLen;  // written by rxTask only; read
 static uint8_t g_lastDrop[32];                    // head of the last non-frame packet (what are the 15-byte packets?)
 static portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 
-// non-frame packets (the 0x7E ones, meaning unknown; docs/findings.md): distinct ones with counts, and a log of changes
+// non-frame packets (the 0x7E ones are error reports; docs/findings.md): distinct ones with counts, and a log of changes
 // ponytail: fixed tables, the first 16 distinct packets only; enough to see what the box sends
 #define PK_BYTES 24
 struct Pkt { uint8_t len, lit, b[PK_BYTES]; uint32_t n, ms; };  // lit: the last frame before it had a picture

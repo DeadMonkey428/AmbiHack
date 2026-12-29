@@ -20,10 +20,14 @@ Read these first. Breaking the first one killed the original module during this 
    unpowered chip through its pins; on power-up the chip can latch up (internal short, gets hot, may die).
    That is what happened to the stock BK7231N: a USB-UART adapter stayed powered on its UART pins while the box was
    switched off and on.
-   - Power up: ESP32 on USB first, then the box.
+   - Power up: ESP32 on USB first, then the box right after. A short gap cannot be avoided; keep it to seconds.
    - Power down: box first, then unplug the ESP32.
    - Never unplug or replug the ESP32 while the box is on and wired.
-2. **Do not connect pad 14 (3.3 V) while the ESP32 is on USB.** Two supplies would fight.
+   - A serial adapter on the box's UART pads is the other way round, because its TX line idles high and feeds the box:
+     box on first, then the adapter. Adapter off USB first, then the box off. To record a boot log, connect only the
+     adapter's RX and GND; then the box can be power-cycled.
+2. **Do not connect pad 14 (3.3 V) while the ESP32 is on USB.** Two supplies would fight. Pad 14 goes to the pin
+   marked 3V3, not to 5V.
 3. **The HDMI chip (GSV2002) uses the lid as its heatsink** (thermal pad in the lid). With the case open it gets hot:
    cool it during tests, keep tests short, and refit the lid when done.
 4. **Back up the original firmware before removing the module** if you may ever want it back (see the flashing notes
@@ -92,12 +96,14 @@ before soldering so nothing pulls on the pads.
 ## 4. Set up
 1. Join the Wi-Fi `AmbiHack-XXXX`. The settings page opens by itself (captive portal); otherwise open
    `http://192.168.4.1`.
-2. Under *Device, Wi-Fi* enter your home network. The box restarts and is then at `http://ambihack-xxxx.local` (xxxx = the four characters of the setup Wi-Fi name, e.g. `AmbiHack-2444` becomes `ambihack-2444.local`).
+2. Under *Device, Wi-Fi* enter your home network. The box restarts and is then at `http://ambihack-xxxx.local`
+   (xxxx = the four characters of the setup Wi-Fi name, e.g. `AmbiHack-1A2B` becomes `ambihack-1a2b.local`).
 3. Set a password under *Device, Password* (user `ambihack`). It protects the page, firmware updates and the setup Wi-Fi.
    Forgot it: serial command `pw off`.
 4. Describe your strip under *Strip*: one section per piece, in the order the data runs from the box. Use
    *Show section ends* (first pixel green, last red) and tap pixels in the preview to check. Press *Save*.
-5. *Sample depth* 1 skips the outermost picture column, which the box's ESP32 sends as junk.
+5. *Sample depth* 1 skips the outermost picture cells: the box's ESP32 sends junk in the right column and a dim left
+   one.
 
 Extending the strip or appending another one: it runs from the box's power supply, so it needs the same voltage,
 and the supply must deliver the extra current. All strips in the chain share one data line and one timing
@@ -112,8 +118,9 @@ checks Home Assistant users through the Supervisor, and right after a Home Assis
 The MQTT integration then stops and asks for re-authentication.
 
 ## 6. Permanent install
-The prototype now runs this way (2026-12-14): the ESP32 is powered from pad 14 (3.3 V from the box), all wires
-soldered, the ESP32 inside the case and the lid back on (it is the GSV2002's heatsink).
+The first box has run this way since 2026-12-14: the ESP32 is powered from pad 14 (3.3 V from the box), all wires
+soldered, the ESP32 inside the case and the lid back on (it is the GSV2002's heatsink). Do the first test over USB,
+then unplug everything and solder pad 14 last.
 - **Never plug USB into the ESP32 while it hangs on pad 14** (rule 2): update the firmware over the web page
   (*Firmware update*) instead. For USB, unsolder pad 14 first.
 - Not verified yet: whether the box's 3.3 V regulator copes with the extra ~100 to 300 mA Wi-Fi peaks. Signs that

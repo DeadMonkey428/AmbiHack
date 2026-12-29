@@ -1,7 +1,7 @@
 # AmbiHack (WIP)
 
 > 🚧 **Work in progress.** The first box is converted and in daily use: HDMI sync, a custom strip layout, Home
-> Assistant and updates over Wi-Fi work. Still open: black-bar detection checked with real films, more TV sizes,
+> Assistant and updates over Wi-Fi work. A second box is being converted. Still open: black-bar detection checked with real films, more TV sizes,
 > and whether the box's 3.3 V supply copes with the ESP32 long term. Things will change.
 
 Local, cloud-free firmware for the **Eurodomest / LSC "Smart HDMI Sync Box"** (Action 6204000100, 65" RGBIC set,
@@ -36,19 +36,22 @@ Remove the CBU module and solder an ESP32-S3 (or C3) board to its pads:
 | 21 | SPI CS | 10 |
 | 7 | strip data (into the NOR gate) | 5 |
 | 8 | strip enable, LOW = on | 4 |
-| GND | ground | GND |
+| 13 | ground | GND |
+| 5 | microphone, optional: the firmware does not read it yet | 1 |
 
 MISO (pad 20) is not needed. Pad 14 is 3.3 V from the box: the converted box runs the ESP32 from it. During
 bench work, use USB instead (see the safety rules).
 
 **Safety:**
 - Never have one side powered while the other is off and they are wired together. The GPIOs would back-feed the
-  unpowered side. Power up the ESP32 (USB) first, then the box. Power down the box first, then unplug the ESP32.
+  unpowered side. Power up the ESP32 (USB) first, then the box right after. Power down the box first, then unplug the
+  ESP32. For a serial adapter on the box's UART pads the order is the other way round, see
+  [docs/install.md](docs/install.md#safety-rules).
 - Do not connect pad 14 (3.3 V) while the ESP32 is on USB. Once the ESP32 runs from pad 14, update it over
   Wi-Fi only (see *Build and flash*).
 - The GSV2002 HDMI chip uses the lid (with its thermal pad) as its heatsink. With the case open it gets hot, so cool it
   during tests and refit the lid afterwards.
-- Back up the original firmware before you remove the module. The backup contains the device's Tuya keys:
+- Back up the original BK7231N firmware before you remove the module. The backup contains the device's Tuya keys:
   keep it private.
 
 Note: the ESP32-C3 board tested here could receive Wi-Fi but its access point was never visible
@@ -82,8 +85,9 @@ sh fw/test.sh
    It is open until you set a password (see below). If your Wi-Fi is only missing for a while (power cut, router
    still starting), the box keeps trying it every 30 s and the access point goes away once it is connected.
 2. Connect to it, open `http://192.168.4.1`, and enter your Wi-Fi.
-3. After the restart, open `http://ambihack-xxxx.local` (xxxx as in the setup Wi-Fi name `AmbiHack-XXXX`, lowercase) or the IP address your router gave the device (look it up in the
-   router's DHCP list if mDNS does not work on your network). Reserve that address in the router.
+3. After the restart, open `http://ambihack-xxxx.local` (xxxx as in the setup Wi-Fi name `AmbiHack-XXXX`, lowercase)
+   or the IP address your router gave the device (look it up in the router's DHCP list if mDNS does not work on your
+   network). Reserve that address in the router.
 4. Set a password: on the home network anyone can otherwise change the settings or upload firmware.
 
 The web page has:
@@ -93,7 +97,8 @@ The web page has:
   a screen side (or "dark" for a piece that stays off), where it starts and ends on that side in %, and its colour
   order. This covers extended strips, a different strip appended, any start point and either direction.
   Up to 12 sections and 300 pixels.
-- **Depth:** how many cells in from the screen edge to sample. The default is 1, because the box sends junk in the outermost column.
+- **Depth:** how many cells in from the screen edge to sample. The default is 1, because the box sends
+  junk in the rightmost column and a dim leftmost one.
 - **Output:** brightness, smoothing, and the timeout after which the strip turns dark without a signal. With the TV
   off the box still sends all-black frames; the strip treats those as no picture and turns dark at once.
 - **Gamma and white balance:** gamma (default 2.2, 1.0 = off) keeps dark scenes dark and colours saturated; the
@@ -147,9 +152,9 @@ in any browser. Use it to check that colours land in the right place.
 The stock Tuya app had two more modes. AmbiHack leaves them out for now:
 
 - **Music mode:** the box has a microphone; the strip reacts to sound in the room, without a picture. The microphone
-  sits on CBU pad 5 (P23, analog input), which AmbiHack does not wire. Adding it: a wire from pad 5 to a free ADC pin
-  of the ESP32 (GPIO 1 in the wiring diagram) and a sound-to-colour effect in the firmware. Music-reactive light through Home Assistant or WLED may
-  be the simpler route.
+  sits on CBU pad 5 (P23, analog input). Adding the mode takes the optional wire from pad 5 to GPIO 1 (see the
+  wiring diagram) and a sound-to-colour effect in the firmware. Music-reactive light through Home Assistant or WLED
+  may be the simpler route.
 - **Scenes:** preset effects such as rainbow, breathing or colour fades. AmbiHack has *Solid colour* and *Running dot*
   as Home Assistant effects; more effects are software only and would show up in the effect list.
 
@@ -164,5 +169,7 @@ The stock Tuya app had two more modes. AmbiHack leaves them out for now:
 | `fw/src/drv_hdmisync.c`, `fw/openbeken.patch`, `fw/build.sh` | earlier approach: an OpenBeken driver for the original BK7231N, superseded by the ESP32 replacement |
 | `docs/install.md` | step-by-step installation, safety rules, setup |
 | `docs/findings.md` | hardware and firmware reverse-engineering notes |
-| `docs/superpowers/` | design and plan documents |
+| `docs/todo.md` | next steps |
+| `docs/superpowers/` | design and plan documents, kept as history |
+| `dumps/box2_esp32_4MB.bin` | flash dump of the box's own ESP32 (the vendor's firmware) |
 | `tools/` | test picture, BK disassembler helper, USB-UART bridge for flashing, loopback test |

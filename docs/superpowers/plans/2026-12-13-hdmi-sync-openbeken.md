@@ -1,5 +1,8 @@
 # HDMI Sync on OpenBeken Implementation Plan
 
+> **History.** This OpenBeken approach was dropped: the box's BK7231N died and an ESP32-S3 replaced it. Current state:
+> [README](../../../README.md) and [install guide](../../install.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the Tuya firmware on the sync box's BK7231N with OpenBeken plus a new driver that turns the ESP32's SPI frames into colours on a strip of any layout.

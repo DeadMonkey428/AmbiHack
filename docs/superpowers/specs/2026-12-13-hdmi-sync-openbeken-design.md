@@ -1,5 +1,8 @@
 # HDMI sync on OpenBeken: design
 
+> **History.** This OpenBeken approach was dropped: the box's BK7231N died and an ESP32-S3 replaced it. Current state:
+> [README](../../../README.md) and [install guide](../../install.md).
+
 Date: 2026-12-13. Hardware facts and reverse-engineering notes: [docs/findings.md](../../findings.md).
 
 ## Intent
