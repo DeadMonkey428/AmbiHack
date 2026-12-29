@@ -157,8 +157,8 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
   (same ELF SHA-256 prefix 9ad074a7b2b71120). The difference is only in the `config` partition (flash 0xc000), which is
   written separately from the app: `hdmi_firmware_type` and the I2C/UART pins that go with it. Box 1 is known from its
   boot log ("external config" = read from that partition), box 2 from its flash; the other 65 settings are identical.
-  Probably the factory fitted HDMI chips with and without their own firmware. Box 2's boot log was not read yet; it
-  should say `hdmi-rx version : ... (external)`.
+  Probably the factory fitted HDMI chips with and without their own firmware. Box 2's boot
+  log confirms it: `hdmi-rx  version : GS2002_V1.00.00.04 (external)`, on box 1 it says `(embedded)`.
   - Box 1, 1 = "embedded": the ESP32 runs the GSCoolink driver (`Gsv2k2`, "GSV2x2 DEMO") itself and talks to the
     GSV2002 over I2C (SCL GPIO26, SDA GPIO25).
   - Box 2, 0 = "external": the HDMI chip runs its own firmware and reports as text over a UART, 115200 baud, ESP32
