@@ -5,6 +5,11 @@ comfortable with SMD soldering. Background and evidence for every pin: [findings
 
 ## You need
 - An ESP32-S3 board (any devkit or mini board). An ESP32-C3 works too, but the one tested here had a faulty radio.
+  Used here for both boxes: an ESP32-S3 SuperMini (chip marked FH4R2: 4 MB flash, 2 MB PSRAM). All pins needed are on its
+  edge: 4 to 7 (and 1 for the microphone) on one side, 10, GND and 3V3 on the other.
+
+  <img src="esp32-s3-supermini.png" width="320" alt="ESP32-S3 SuperMini board with its pin labels">
+
 - Thin wire (enamelled or 30 AWG), flux, a fine soldering tip, hot air or a desoldering method for the CBU module.
 - Kapton tape for strain relief, a USB cable, a small heatsink or fan for tests with the case open.
 
