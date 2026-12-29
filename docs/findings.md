@@ -199,7 +199,9 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
   fit the 60 % of column 0, but neither is proven.
 - GPIO0 = chip pin 23 (bottom edge, second from the right with the pin 1 dot top left), reachable at the right end of
   resistor 5R6. 1 kOhm from there to GND before power-up starts the download mode.
-- `dumps/` also holds this image; like the BK dump it is not published.
+- The image is in the repo: `dumps/box2_esp32_4MB.bin`, 4 MB, SHA-256
+  `df3baa29836a2d70158cf2acb3fd3ab5d5aea72106fdae122fcef56bb0c32219`. It is the vendor's firmware, not covered by this
+  project's license. The BK7231N dump stays private, because it holds the device's Tuya keys.
 
 ## Open
 - Next steps are in [todo.md](todo.md).
