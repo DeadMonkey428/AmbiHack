@@ -18,6 +18,10 @@ Buttons next to CBU: **lower = BK CEN (reset)**, upper = probably ESP32 EN.
 ## Flashing notes
 - The FTDI adapter (serial A50285BI, fake FT232R) corrupts bytes even in loopback: unusable.
 - Use the Blue Pill bridge in `tools/usb-uart-bridge` (fixed 115200): PA9 -> tuya_rx, PA10 -> tuya_tx, GND.
+- The bridge only passes data to the PC while the PC sets DTR, and a burst of more than a few hundred bytes from the PC
+  hangs its USB. esptool on Windows does both wrong: set `self._port.dtr = True` in its `loader.py` and split
+  `self._port.write(buf)` into 64-byte pieces 8 ms apart. Then `--before no-reset --after no-reset-stub`, and read in
+  128 KB pieces (one byte was lost in a 4 MB read).
 - Read: `python -m ltchiptool flash read -d COM16 -B 115200 -b 115200 beken-72xx dumps/bk7231n_dump1.bin`, then press the lower button once. ~200 s, CRC OK.
 - `dumps/` holds the original BK firmware backup **and the device's Tuya keys**: never publish it.
 
@@ -111,7 +115,7 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
   Checked on both captured packets (`...24 01 01 00 00` -> C0 36, `...34 01 02 00 00` -> 9D 3C).
 - Live log (`GET /api/packets`, 2026-12-14, TV off): one packet about every 3 s. Bytes 6..7 (probably 1..7) are a
   counter, +1 per packet (0x0220 after about 27 min, so it counts from the box's start). Bytes 8..11 are the payload:
-  `01 01 00 00` with the TV off; `01 02 00 00` was seen earlier. Guess: byte 9 = HDMI state. To check with the TV on.
+  `01 01 00 00` with the TV off; `01 02 00 00` was seen earlier. Solved by the ESP32 dump, see the next sections.
 - Longer variants are the same packet with escaped bytes. Escape byte 0x14 is followed by the inverted value: 0x7E
   (start) is sent as `14 81`, 0x0D (end) as `14 F2`, 0x14 itself as `14 EB`. Seen in the CRC (0x357E as `35 14 81`)
   and in the counter (`DA 14 F2` = 0xDA0D). The CRC is computed over the unescaped bytes.
@@ -137,12 +141,30 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - **Modes and settings in the app**: work mode, colour, scene, music (with a microphone FFT, `fft_arithmetic_init`) and
   video sync, each stored in its own file; separate brightness for music and video (`music_video_lum`).
 - Built "May 28 2024"; the setup AP of the stock firmware used 192.168.175.1.
-- Not dumped: the box's own ESP32 firmware (`A4E32MGS02_V2.6.26`). It decides the 16 x 16 grid and sends the 0x7E
-  packets, so it would explain them. It could be read over `esp_tx/esp_rx` with esptool (read only), but needs the
-  ESP32 put into download mode (GPIO0 low at reset).
+
+## The box's own ESP32 firmware (dump of a second box, 2026-12-29)
+Read only, over `esp_tx/esp_rx`. ESP32-D0WD-V3, 4 MB flash, no flash encryption, no secure boot. App "syncbox",
+ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). Addresses are from that image.
+- **0x7E packets are error reports.** Layout (encoder 0x400da0e8):
+  `7E | ver | rtn | attr | counter (4 bytes) | cid1 | cid2 | length (2 bytes) | data | CRC16 | 0D`, always sent with
+  cid1 = 1 and no data. The main loop (0x400d8f55) collects problems and reports them every 3 s; while the picture is
+  fine it sends nothing. cid2 =
+  - 1: timeout waiting for Vsync, ADC samples or a whole frame, i.e. no signal
+  - 2: sent if flag bit 2 is set, but no code that sets it was found (seen once on the wire); meaning open
+  - 3: format no. 20 while `sw_amb_support_1440p60` is off, i.e. probably 1440p60 is not supported
+  - 4: unknown video format
+- **Resolution and HDR never reach the CBU.** The ESP32 gets them as text from the HDMI chip's UART (its GPIO25,
+  115200): `RxTimingInfo: Active:%dx%d...Hz HDR:... MaxCLL ... MaxFALL` (SDR, HDR10, HDR10+, Dolby Vision, HLG).
+  An AmbiHack ESP32 could listen on that line; not tried.
+- **No CEC** in the strings of this firmware. (The GSV2002 itself has a CEC block, according to its datasheet.)
+- **Settings block** at flash 0xc000 (names from the app's printout), all GPIOs of the ESP32: HDMI chip UART TX 26 /
+  RX 25, reset 22; ADC R 35, G 32, B 33, HS 39, VS 34; auth chip UART TX 23 / RX 19, LED 18; SPI out MOSI 27, SCLK 4,
+  CS 5, 1 MHz. The picture is smoothed there already (`sw_amb_lpf_coef` 8, motion threshold 48, `sw_amb_hdr_gain` 2).
+- GPIO0 = chip pin 23 (bottom edge, second from the right with the pin 1 dot top left), reachable at the right end of
+  resistor 5R6. 1 kOhm from there to GND before power-up starts the download mode.
+- `dumps/` also holds this image; like the BK dump it is not published.
 
 ## Open
-- The 0x7E packets: the payload meaning is still unknown (see below). Next step: collect all distinct packets while
-  changing the source (no signal, resolutions, HDR, other inputs).
+- 0x7E packets: what report 2 means.
 - Powering the ESP32 from pad 14 (in use since 2026-12-14): regulator part and headroom for Wi-Fi peaks not checked.
 - Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the ESP32.
