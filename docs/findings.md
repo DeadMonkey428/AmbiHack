@@ -153,12 +153,13 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
   - 2: sent if flag bit 2 is set, but no code that sets it was found (seen once on the wire); meaning open
   - 3: format no. 20 while `sw_amb_support_1440p60` is off, i.e. probably 1440p60 is not supported
   - 4: unknown video format
-- **Resolution and HDR never reach the CBU.** The ESP32 gets them as text from the HDMI chip's UART (its GPIO25,
-  115200): `RxTimingInfo: Active:%dx%d...Hz HDR:... MaxCLL ... MaxFALL` (SDR, HDR10, HDR10+, Dolby Vision, HLG).
-  An AmbiHack ESP32 could listen on that line; not tried.
-- **No CEC** in the strings of this firmware. (The GSV2002 itself has a CEC block, according to its datasheet.)
-- **Settings block** at flash 0xc000 (names from the app's printout), all GPIOs of the ESP32: HDMI chip UART TX 26 /
-  RX 25, reset 22; ADC R 35, G 32, B 33, HS 39, VS 34; auth chip UART TX 23 / RX 19, LED 18; SPI out MOSI 27, SCLK 4,
+- **The ESP32 runs the HDMI chip itself:** the GSCoolink driver (`Gsv2k2`, "GSV2x2 DEMO") is part of this firmware
+  ("embedded" in the boot log) and talks to the GSV2002 over I2C (SCL GPIO26, SDA GPIO25). It therefore knows
+  resolution, HDR type (SDR, HDR10, HDR10+, Dolby Vision, HLG), HDCP version and audio, but passes none of it to the
+  CBU.
+- **No CEC** in the strings of this firmware or the driver in it. (The GSV2002 itself has a CEC block, according to its datasheet.)
+- **Settings block** at flash 0xc000 (names from the app's printout), all GPIOs of the ESP32: HDMI chip I2C SCL 26 /
+  SDA 25, reset 22; ADC R 35, G 32, B 33, HS 39, VS 34; auth chip UART TX 23 / RX 19, LED 18; SPI out MOSI 27, SCLK 4,
   CS 5, 1 MHz. The picture is smoothed there already (`sw_amb_lpf_coef` 8, motion threshold 48, `sw_amb_hdr_gain` 2).
 - GPIO0 = chip pin 23 (bottom edge, second from the right with the pin 1 dot top left), reachable at the right end of
   resistor 5R6. 1 kOhm from there to GND before power-up starts the download mode.
