@@ -153,15 +153,21 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
   - 2: sent if flag bit 2 is set, but no code that sets it was found (seen once on the wire); meaning open
   - 3: format no. 20 while `sw_amb_support_1440p60` is off, i.e. probably 1440p60 is not supported
   - 4: unknown video format
-- **Two ways to run the HDMI chip, and the two boxes differ** although board and firmware version are the same. The
-  settings block decides (`hdmi_firmware_type`); box 1 is known from its boot log, box 2 from its flash, and all other
-  settings that the boot log prints are identical:
+- **Two ways to run the HDMI chip, and the two boxes differ** although board name and firmware build are the same
+  (same ELF SHA-256 prefix 9ad074a7b2b71120). The difference is only in the `config` partition (flash 0xc000), which is
+  written separately from the app: `hdmi_firmware_type` and the I2C/UART pins that go with it. Box 1 is known from its
+  boot log ("external config" = read from that partition), box 2 from its flash; the other 65 settings are identical.
+  Probably the factory fitted HDMI chips with and without their own firmware. Box 2's boot log was not read yet; it
+  should say `hdmi-rx version : ... (external)`.
   - Box 1, 1 = "embedded": the ESP32 runs the GSCoolink driver (`Gsv2k2`, "GSV2x2 DEMO") itself and talks to the
     GSV2002 over I2C (SCL GPIO26, SDA GPIO25).
   - Box 2, 0 = "external": the HDMI chip runs its own firmware and reports as text over a UART, 115200 baud, ESP32
     TX GPIO26 / RX GPIO25. The ESP32 only searches that text for `HDR:SDR`, `HDR:HDR10`, `HDR:HDR10+`,
     `HDR:HDR-DolbyVision`, `HDR:HLG` or `HDR:Invalid`. What else the chip sends was not captured.
   - Either way the CBU gets none of it.
+- **Dormant serial update:** the firmware has a handler for 0x7E command packets with a version query and
+  start / data / end of a firmware update (0x400d9958). It only starts when `output_uart_en` is 1; it is 0 on both
+  boxes, so it cannot be used as delivered. Never tried.
 - **No CEC** in the strings of this firmware or the driver in it. (The GSV2002 itself has a CEC block, according to its datasheet.)
 - **Debug output** (read from the code, not tried): `general_publish_type`, byte 4 of the settings block, is 0 =
   release. The block has a "valid" byte but no checksum. Which type is useful depends on the box:
@@ -196,8 +202,7 @@ ESP-IDF 4.4.1, only the factory partition is filled (both OTA slots are empty). 
 - `dumps/` also holds this image; like the BK dump it is not published.
 
 ## Open
-- 4K50/60: check on a live picture whether columns 5 and 10 are black (`/api/live`). If so, AmbiHack can fill them from
-  their neighbours.
+- Next steps are in [todo.md](todo.md).
 - 0x7E packets: what report 2 means.
 - Powering the ESP32 from pad 14 (in use since 2026-12-14): regulator part and headroom for Wi-Fi peaks not checked.
 - Is anything wired to P6 (pad 10) on this board, e.g. a hidden button? The app supports one; not needed for the ESP32.
