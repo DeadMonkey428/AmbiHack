@@ -111,6 +111,8 @@ The web page has:
   red/green/blue sliders match the strip's white to the TV (run *Fill* in white next to a white picture).
 - **Black bars:** with *Skip black bars* on (default), bars of 21:9 films and 4:3 shows are detected after about
   2 s and the strip shows the picture next to them instead of black.
+- **Wi-Fi:** power saving on/off (default off) and transmit power. *Automatic* starts at 8.5 dBm and goes up to
+  15 dBm if the board cannot connect; the page shows the signal strength and the power in use.
 - **LED type:** WS2811 (box strip, 308/923 ns), WS2812B or custom timing. One data line, so one timing for the whole chain.
 - **Test patterns:** fill colour, running dot, section ends (first pixel green, last red). They stop after 15 s.
 - **Backup:** export and import the settings as a JSON file.

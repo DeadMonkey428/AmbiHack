@@ -43,6 +43,8 @@ struct Settings {
 	uint8_t gain[3];              // white balance R, G, B in %
 	uint8_t gamma10;              // gamma x 10 (10 = linear)
 	uint8_t secGain[HS_MAX_SECTIONS];  // brightness per section in %, 0..200
+	uint8_t wsleep;               // Wi-Fi power saving
+	uint8_t txp;                  // Wi-Fi transmit power in 1/4 dBm (wifi_power_t), 0 = automatic
 };
 static const Settings DEFAULTS = {
 	// stock 65" strip: left bottom->top, top left->right, right top->bottom, byte order B R G (measured);
@@ -52,8 +54,10 @@ static const Settings DEFAULTS = {
 	308, 923, 923, 308,  // stock BK timing: UART2 6.5 Mbaud, 6N1, bit1=0x20 bit0=0x3E (docs/findings.md)
 	1, 0, {100, 100, 100}, 22,
 	{100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},
+	0, 0,
 };
 static_assert(offsetof(Settings, secGain) == 94, "blobs without secGain are 94 bytes: no padding may hide in them");
+static_assert(offsetof(Settings, wsleep) == 106, "same for blobs without the Wi-Fi settings");
 static Settings cfg;
 static uint8_t g_lut[3][256];  // gamma + white balance, from cfg.gain / cfg.gamma10
 static Preferences prefs;
@@ -500,6 +504,14 @@ static bool authed() {
 	return false;
 }
 
+// transmit power when set to automatic: C3 and S3 mini boards send worse the more power they use (docs/findings.md),
+// so start low; wifiInit goes up to 15 dBm if that does not connect
+static wifi_power_t g_txAuto = WIFI_POWER_8_5dBm;
+static void wifiRadio() {  // needs WiFi.mode first
+	WiFi.setSleep(cfg.wsleep != 0);
+	WiFi.setTxPower(cfg.txp ? (wifi_power_t)cfg.txp : g_txAuto);
+}
+
 static void apiCfgGet() {
 	const hs_layout_t &l = cfg.layout;
 	String h = String("{\"depth\":") + l.depth + ",\"on\":" + cfg.on + ",\"bars\":" + cfg.bars + ",\"bright\":" + cfg.bright + ",\"gamma\":" + cfg.gamma10 + ",\"gr\":" + cfg.gain[0] + ",\"gg\":" + cfg.gain[1] + ",\"gb\":" + cfg.gain[2] + ",\"smooth\":" + cfg.smooth +
@@ -510,6 +522,7 @@ static void apiCfgGet() {
 		h += String(i ? "," : "") + "[" + s.count + "," + s.side + "," + s.from + "," + s.to + "," + s.order + "," + cfg.secGain[i] + "]";
 	}
 	h += "],\"pw\":" + String(g_pw.length() ? 1 : 0) + ",\"wifi\":" + json(wifiText()) + ",\"sta\":" + (WiFi.status() == WL_CONNECTED ? 1 : 0) +
+		",\"wsleep\":" + cfg.wsleep + ",\"txp\":" + cfg.txp + ",\"txnow\":" + (int)WiFi.getTxPower() + ",\"rssi\":" + WiFi.RSSI() +
 		",\"mq_host\":" + json(g_mqHost) + ",\"mq_port\":" + g_mqPort + ",\"mq_user\":" + json(g_mqUser) + ",\"mq_ok\":" + (g_mqOk ? 1 : 0) + "}";
 	web.send(200, "application/json", h);
 }
@@ -547,6 +560,9 @@ static void apiCfgPost() {
 	n.timeout_ms = arg("timeout_ms", 100, 60000, cfg.timeout_ms);
 	n.t0h = arg("t0h", 50, 3000, cfg.t0h); n.t0l = arg("t0l", 50, 3000, cfg.t0l);
 	n.t1h = arg("t1h", 50, 3000, cfg.t1h); n.t1l = arg("t1l", 50, 3000, cfg.t1l);
+	n.wsleep = arg("wsleep", 0, 1, cfg.wsleep);
+	n.txp = arg("txp", 0, WIFI_POWER_19_5dBm, cfg.txp);
+	if (n.txp && n.txp < WIFI_POWER_8_5dBm) n.txp = WIFI_POWER_8_5dBm;  // lower could lock you out of the page
 	int v = hs_layout_valid(&n.layout);
 	if (v != 0) {
 		web.send(400, "text/plain", v == -1 ? "Not applied: more than 300 pixels in total." : v == -3 ? "Not applied: depth must be 0..7."
@@ -555,12 +571,14 @@ static void apiCfgPost() {
 	}
 	if (!g_dark && hs_pixels(&n.layout) != hs_pixels(&cfg.layout)) ledBlack();  // clear with the old count before it changes
 	bool timing = memcmp(&n.t0h, &cfg.t0h, 4 * sizeof(uint16_t)) != 0;
+	bool radio = n.wsleep != cfg.wsleep || n.txp != cfg.txp;
 	cfg = n;
 	hs_curve(g_lut, cfg.gain, cfg.gamma10);
 	if (timing) ledEncoder();
 	bool save = web.hasArg("save");
 	if (save) saveSettings();
 	web.send(200, "text/plain", save ? "Saved." : "Applied (not saved yet).");
+	if (radio) wifiRadio();
 }
 
 // binary for the preview: 768 bytes frame, then 3 bytes RGB per strip pixel; status line in a header
@@ -676,13 +694,12 @@ static void wifiInit() {
 		Serial.printf("wifi: not connected, reason %u, %d dBm\n", i.wifi_sta_disconnected.reason, i.wifi_sta_disconnected.rssi);
 	}, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 	WiFi.setHostname(g_host);  // before the first WiFi.mode, or DHCP still sends the default name
-	WiFi.setSleep(false);  // modem sleep delays every answer by up to a few 100 ms
 	if (g_ssid.length()) {
 		WiFi.mode(WIFI_STA);
+		wifiRadio();
 		WiFi.begin(g_ssid.c_str(), g_pass.c_str());
 		for (int i = 0; i < 150 && WiFi.status() != WL_CONNECTED; i++) {
-			// some S3 mini boards hear the router well but are not heard at full power (reason 2 = auth timeout)
-			if (i == 50) WiFi.setTxPower(WIFI_POWER_15dBm);
+			if (i == 50 && !cfg.txp) { g_txAuto = WIFI_POWER_15dBm; wifiRadio(); }
 			delay(100);
 		}
 	}
@@ -693,9 +710,7 @@ static void wifiInit() {
 		WiFi.softAP(name, g_pw.length() >= 8 ? g_pw.c_str() : nullptr);
 		g_ap = dns.start(53, "*", WiFi.softAPIP());
 	}
-#if CONFIG_IDF_TARGET_ESP32C3
-	WiFi.setTxPower(WIFI_POWER_8_5dBm);  // ponytail: C3 mini boards lose Wi-Fi at full power (weak antenna/LDO); raise if the board is good
-#endif
+	wifiRadio();  // again: the setup AP may have changed the mode
 	MDNS.begin(g_host);
 	route("/", HTTP_GET, []() { web.send(200, "text/html", PAGE); });
 	route("/api/cfg", HTTP_GET, apiCfgGet);

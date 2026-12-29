@@ -126,7 +126,12 @@ box-shadow:0 10px 30px #0008;transition:transform .2s;white-space:nowrap;max-wid
 				<label>Network name<input name=ssid autocomplete=off></label>
 				<label>Password<input name=pass type=password></label>
 				<div class=row><button class=primary>Connect and restart</button></div>
-			</form></details>
+			</form><div>
+				<label class=switch><input type=checkbox id=wsleep> Power saving (less heat, slower page)</label>
+				<label>Transmit power<select id=txp><option value=0>Automatic<option value=78>19.5 dBm (full)<option value=68>17 dBm<option value=60>15 dBm<option value=52>13 dBm<option value=44>11 dBm<option value=34>8.5 dBm</select></label>
+				<p class=note>Lower can be better: some small boards are not heard at full power. If the page stops answering after a
+				change, restart the box; only saved values stay.</p>
+			</div></details>
 		<details><summary>Home Assistant</summary>
 			<form onsubmit="mqtt(this);return false">
 				<p class=note id=mqst></p>
@@ -160,7 +165,7 @@ box-shadow:0 10px 30px #0008;transition:transform .2s;white-space:nowrap;max-wid
 <script>
 const SIDES = ['Left', 'Top', 'Right', 'Bottom', 'Off'], ORDERS = ['RGB', 'RBG', 'GRB', 'GBR', 'BRG', 'BGR'];
 const TYPES = [['WS2811, box strip', [308, 923, 923, 308]], ['WS2812B', [400, 850, 800, 450]], ['Custom timing']];
-const B = ['on', 'bars'], T = ['t0h', 't0l', 't1h', 't1l'], F = ['depth', 'bright', 'smooth', 'gamma', 'gr', 'gg', 'gb', 'timeout_ms'].concat(T);
+const B = ['on', 'bars', 'wsleep'], T = ['t0h', 't0l', 't1h', 't1l'], F = ['depth', 'bright', 'smooth', 'gamma', 'gr', 'gg', 'gb', 'timeout_ms', 'txp'].concat(T);
 const $ = id => document.getElementById(id);
 const cv = $('cv'), g = cv.getContext('2d'), M = 70, W = cv.width - 2 * M, H = cv.height - 2 * M;
 let c, pts = [], timer, last;
@@ -183,7 +188,7 @@ function render() {
 	B.forEach(k => $(k).checked = c[k]); outs();
 	const t = TYPES.findIndex(x => x[1] && x[1].every((v, i) => v == c[T[i]]));
 	$('type').innerHTML = opts(TYPES.map(x => x[0]), t < 0 ? 2 : t);
-	$('wifi').textContent = 'Now: ' + c.wifi;
+	$('wifi').textContent = 'Now: ' + c.wifi + (c.sta ? `, signal ${c.rssi} dBm, sending at ${c.txnow / 4} dBm` : '');
 	$('pwst').textContent = c.pw ? 'A password is set. Log in as user ambihack.' : 'No password yet: anyone in range of the setup Wi-Fi can change settings.';
 	rows(); geo(); hass();
 }

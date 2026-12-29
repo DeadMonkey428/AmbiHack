@@ -103,8 +103,12 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 ## Second box converted (2026-12-29)
 - Frames arrive and the strip shows red, green, blue and white correctly with the default settings.
 - Its ESP32-S3 SuperMini heard the router at -63 dBm but could not log in at full transmit power (18 failures in 20 s,
-  reason 2 = auth timeout). At 15 dBm it connected at once, and in 4 of 4 restarts. The firmware now drops to 15 dBm
+  reason 2 = auth timeout). At 15 dBm it connected at once, and in 4 of 4 restarts. The firmware first dropped to 15 dBm
   if there is no connection after 5 s. The first box connects at full power.
+- Later measured in the installed box, router at -40 dBm: the web page loads in 0.05 s at 8.5 dBm and in 0.4 to 0.6 s at
+  15 dBm; at 19.5 dBm the box could not be reached at all until a restart. So this board sends worse the more
+  power it uses. Automatic now starts at 8.5 dBm and goes up to 15 dBm only without a connection after 5 s; the web page
+  can set a fixed value.
 - Installed at a 75" TV and powered from pad 14: about 10 frames/s, 8 of more than 11,500 frames dropped, all early on.
 - Strip: 28 stock pixels (order BRG, about 9.3 cm each) plus 4 pixels of another 12 V strip (order RGB, about 21 cm
   each) soldered to the end. Layout: left 10 (100 to 0 %), top 15 (0 to 100 %), right 3 (0 to 25 %) in BRG, right 4
