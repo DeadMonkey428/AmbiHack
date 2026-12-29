@@ -14,13 +14,18 @@ void setup() {
 }
 
 void loop() {
+  static uint32_t last;  // last transfer in either direction
   uint8_t buf[64];
   int n = Serial.available();
   if (n > 0) {
     n = Serial.readBytes(buf, min(n, (int)sizeof buf));
     Target.write(buf, n);
+    last = millis();
   }
   n = min(Target.available(), (int)sizeof buf);
   for (int i = 0; i < n; i++) buf[i] = Target.read();
-  if (n > 0) Serial.write(buf, n);
+  if (n > 0) { Serial.write(buf, n); last = millis(); }
+  // LED (active low): steady on = idle, blinking = data moving
+  uint32_t now = millis();
+  digitalWrite(PC13, last && now - last < 100 && (now / 50) % 2 ? HIGH : LOW);
 }
