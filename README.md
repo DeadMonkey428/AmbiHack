@@ -66,6 +66,10 @@ pio run -d fw/c3 -e s3 -t upload --upload-port COMx    # ESP32-S3
 pio run -d fw/c3 -e c3 -t upload --upload-port COMx    # ESP32-C3
 ```
 
+If the build stops with "Failed to install Python dependencies" on Windows, start PlatformIO through Python instead:
+`%USERPROFILE%\.platformio\penv\Scripts\python.exe -m platformio run -d fw/c3 -e s3`. The platform tries to replace
+`pio.exe`, which probably fails while that file is running.
+
 Once the box is installed, update over Wi-Fi: build with `pio run -d fw/c3 -e s3`, then upload
 `fw/c3/.pio/build/s3/firmware.bin` under *Firmware update* on the web page, or:
 
@@ -173,3 +177,8 @@ The stock Tuya app had two more modes. AmbiHack leaves them out for now:
 | `docs/superpowers/` | design and plan documents, kept as history |
 | `dumps/box2_esp32_4MB.bin` | flash dump of the box's own ESP32 (the vendor's firmware) |
 | `tools/` | test picture, BK disassembler helper, USB-UART bridge for flashing, loopback test |
+
+## License
+
+[MIT](LICENSE) for this project's own code and documents. It does not cover `dumps/` (the vendor's firmware), the board
+photo in `docs/` and the OpenBeken code quoted in `fw/openbeken.patch`.
