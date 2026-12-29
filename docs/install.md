@@ -98,6 +98,7 @@ before soldering so nothing pulls on the pads.
    `http://192.168.4.1`.
 2. Under *Device, Wi-Fi* enter your home network. The box restarts and is then at `http://ambihack-xxxx.local`
    (xxxx = the four characters of the setup Wi-Fi name, e.g. `AmbiHack-1A2B` becomes `ambihack-1a2b.local`).
+   If it does not connect, the serial log shows the reason, e.g. `wifi: not connected, reason 2, -63 dBm`.
 3. Set a password under *Device, Password* (user `ambihack`). It protects the page, firmware updates and the setup Wi-Fi.
    Forgot it: serial command `pw off`.
 4. Describe your strip under *Strip*: one section per piece, in the order the data runs from the box. Use

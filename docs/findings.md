@@ -100,6 +100,12 @@ No PWM is used. The only other GPIO caller (0x9caa4) is the factory GPIO loop te
 - The ESP32-C3 board first used could receive Wi-Fi (scan saw networks at -60 dBm) but its own access point was never
   visible, even at 8.5 dBm TX power: a faulty board. The ESP32-S3 replaced it.
 
+## Second box converted (bench test on USB, 2026-12-29)
+- Frames arrive and the strip shows red, green, blue and white correctly with the default settings.
+- Its ESP32-S3 SuperMini heard the router at -63 dBm but could not log in at full transmit power (18 failures in 20 s,
+  reason 2 = auth timeout). At 15 dBm it connected at once, and in 4 of 4 restarts. The firmware now drops to 15 dBm
+  if there is no connection after 5 s. The first box connects at full power.
+
 ## Firmware v2 (2026-12-14)
 - Strip described as a chain of up to 12 sections (side, from/to %, colour order, or dark); up to 300 pixels.
 - Web page with live preview, test patterns, LED type presets, export/import, password; captive portal on the setup AP.

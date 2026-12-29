@@ -474,7 +474,7 @@ static String statusLine() {
 	uint32_t ms;
 	static uint8_t f[HS_FRAME_BYTES];
 	uint32_t seq = getFrame(f, &ms);
-	return String("frames ok ") + g_ok + ", dropped " + g_dropped + " (last dropped length " + g_lastDropLen + "), last frame " +
+	return String("up ") + millis() / 1000 + " s, frames ok " + g_ok + ", dropped " + g_dropped + " (last dropped length " + g_lastDropLen + "), last frame " +
 		(seq ? String(millis() - ms) + " ms ago" : String("never")) + ", output " + (cfg.on ? "on" : "off") + ", black bars " + g_bars.v + " rows / " + g_bars.h + " columns" + ", wifi " + wifiText();
 }
 
@@ -665,11 +665,18 @@ static void wifiInit() {
 	g_ssid = prefs.getString("ssid", ""); g_pass = prefs.getString("pass", "");
 	uint16_t id = ESP.getEfuseMac() >> 32;
 	snprintf(g_host, sizeof g_host, "ambihack-%04x", id);
+	WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t i) {
+		Serial.printf("wifi: not connected, reason %u, %d dBm\n", i.wifi_sta_disconnected.reason, i.wifi_sta_disconnected.rssi);
+	}, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 	WiFi.setHostname(g_host);  // before the first WiFi.mode, or DHCP still sends the default name
 	if (g_ssid.length()) {
 		WiFi.mode(WIFI_STA);
 		WiFi.begin(g_ssid.c_str(), g_pass.c_str());
-		for (int i = 0; i < 150 && WiFi.status() != WL_CONNECTED; i++) delay(100);
+		for (int i = 0; i < 150 && WiFi.status() != WL_CONNECTED; i++) {
+			// some S3 mini boards hear the router well but are not heard at full power (reason 2 = auth timeout)
+			if (i == 50) WiFi.setTxPower(WIFI_POWER_15dBm);
+			delay(100);
+		}
 	}
 	if (WiFi.status() != WL_CONNECTED) {  // setup AP; with a home network stored, wifiStep keeps trying it alongside
 		char name[24];
@@ -799,7 +806,7 @@ void setup() {
 	g_id = "ambihack_" + mac.substring(6);
 	g_base = "ambihack/" + mac.substring(6);
 	mqttStart();
-	Serial.println("AmbiHack ready");
+	Serial.printf("AmbiHack ready, reset reason %d\n", esp_reset_reason());  // 1 power, 3 restart, 4 crash, 9 brownout
 }
 
 void loop() {
