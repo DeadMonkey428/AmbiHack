@@ -676,6 +676,7 @@ static void wifiInit() {
 		Serial.printf("wifi: not connected, reason %u, %d dBm\n", i.wifi_sta_disconnected.reason, i.wifi_sta_disconnected.rssi);
 	}, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 	WiFi.setHostname(g_host);  // before the first WiFi.mode, or DHCP still sends the default name
+	WiFi.setSleep(false);  // modem sleep delays every answer by up to a few 100 ms
 	if (g_ssid.length()) {
 		WiFi.mode(WIFI_STA);
 		WiFi.begin(g_ssid.c_str(), g_pass.c_str());
