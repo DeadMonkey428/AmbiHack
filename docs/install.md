@@ -51,6 +51,8 @@ CBU pinout, module seen from the top, antenna up:
                 P8   P7   P6  P26  P24  GND  3V3
 ```
 
+![Wiring: CBU pads to ESP32-S3 GPIOs](wiring.svg)
+
 Solder these six wires from the CBU pads on the box to the ESP32:
 
 | CBU pad | Signal | ESP32 GPIO |
@@ -61,6 +63,9 @@ Solder these six wires from the CBU pads on the box to the ESP32:
 | 7 | strip data (into the NOR gate) | 5 |
 | 8 | strip enable, LOW = on | 4 |
 | 13 | ground | GND |
+
+Optional: pad 5 (the box's microphone, analog) to GPIO 1, an ADC pin on the S3 and the C3. The firmware does not read
+it yet, and the wire is untested; it only saves opening the box again if a music mode is added.
 
 Leave everything else open: pad 20 (MISO) is not needed, 15/16/18 are the old module's UART and reset,
 and pad 14 (3.3 V) stays off while you power the ESP32 from USB.

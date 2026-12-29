@@ -148,7 +148,7 @@ The stock Tuya app had two more modes. AmbiHack leaves them out for now:
 
 - **Music mode:** the box has a microphone; the strip reacts to sound in the room, without a picture. The microphone
   sits on CBU pad 5 (P23, analog input), which AmbiHack does not wire. Adding it: a wire from pad 5 to a free ADC pin
-  of the ESP32 and a sound-to-colour effect in the firmware. Music-reactive light through Home Assistant or WLED may
+  of the ESP32 (GPIO 1 in the wiring diagram) and a sound-to-colour effect in the firmware. Music-reactive light through Home Assistant or WLED may
   be the simpler route.
 - **Scenes:** preset effects such as rainbow, breathing or colour fades. AmbiHack has *Solid colour* and *Running dot*
   as Home Assistant effects; more effects are software only and would show up in the effect list.
