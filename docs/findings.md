@@ -17,9 +17,10 @@ Buttons next to CBU: **lower = BK CEN (reset)**, upper = probably ESP32 EN.
 
 ## Flashing notes
 - The FTDI adapter (serial A50285BI, fake FT232R) corrupts bytes even in loopback: unusable.
-- Use the Blue Pill bridge in `tools/usb-uart-bridge` (fixed 115200): PA9 -> tuya_rx, PA10 -> tuya_tx, GND.
-- The bridge only passes data to the PC while the PC sets DTR, and a burst of more than a few hundred bytes from the PC
-  hangs its USB. esptool on Windows does both wrong: set `self._port.dtr = True` in its `loader.py` and split
+- Use the Blue Pill bridge in `tools/usb-uart-bridge` (baud rate follows the PC, see its README): PA9 -> tuya_rx, PA10 -> tuya_tx, GND.
+- Fixed in the bridge on 2026-12-30 (needs the new firmware; esptool itself not retried yet), before that:
+  the bridge only passed data to the PC while the PC set DTR, and a burst of more than a few hundred bytes from the PC
+  hung its USB. esptool on Windows did both wrong; the workaround was: set `self._port.dtr = True` in its `loader.py` and split
   `self._port.write(buf)` into 64-byte pieces 8 ms apart. Then `--before no-reset --after no-reset-stub`, and read in
   128 KB pieces (one byte was lost in a 4 MB read).
 - Read: `python -m ltchiptool flash read -d COM16 -B 115200 -b 115200 beken-72xx dumps/bk7231n_dump1.bin`, then press the lower button once. ~200 s, CRC OK.
