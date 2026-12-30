@@ -1,7 +1,6 @@
 dumps/
 firmware/
 .playwright-mcp/
-tools/usb-uart-bridge/.pio/
 __pycache__/
 .superpowers/
 .remember/

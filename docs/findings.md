@@ -17,7 +17,7 @@ Buttons next to CBU: **lower = BK CEN (reset)**, upper = probably ESP32 EN.
 
 ## Flashing notes
 - The FTDI adapter (serial A50285BI, fake FT232R) corrupts bytes even in loopback: unusable.
-- Use the Blue Pill bridge in `tools/usb-uart-bridge` (baud rate follows the PC, see its README): PA9 -> tuya_rx, PA10 -> tuya_tx, GND.
+- Use the Blue Pill bridge, now its own project "BusPill" (until commit 22ccba5 in `tools/usb-uart-bridge`; baud rate follows the PC): PA9 -> tuya_rx, PA10 -> tuya_tx, GND.
 - Fixed in the bridge on 2026-12-30 (needs the new firmware; esptool itself not retried yet), before that:
   the bridge only passed data to the PC while the PC set DTR, and a burst of more than a few hundred bytes from the PC
   hung its USB. esptool on Windows did both wrong; the workaround was: set `self._port.dtr = True` in its `loader.py` and split
